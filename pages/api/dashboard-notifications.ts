@@ -24,7 +24,7 @@ export default apiHandler<Item[]>({methods:["GET","PATCH"],roles:["PRINCIPAL","T
          COALESCE(a.submitted_at,a.created_at) AS created_at
        FROM applications a LEFT JOIN application_preferences ap ON ap.application_id=a.id
        WHERE a.tenant_id=$1 AND a.status='PENDING_REVIEW'
-         AND ($3::text='PRINCIPAL' OR (ap.branch_id=$4::uuid AND regexp_replace(lower(trim(a.current_grade)),'[_ -]+','','g')=regexp_replace(lower(trim($5)),'[_ -]+','','g')))
+         AND ($3::text='PRINCIPAL' OR (ap.branch_id=$4::uuid AND EXISTS (SELECT 1 FROM unnest($5::text[]) allowed(class_name) WHERE regexp_replace(lower(trim(a.current_grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))))
        UNION ALL
        SELECT 'payment:'||p.id,'Payment needs attention',a.reference||' · '||COALESCE(p.status,'FAILED'),
          'payments','alert',COALESCE(p.updated_at,p.created_at)
@@ -42,7 +42,7 @@ export default apiHandler<Item[]>({methods:["GET","PATCH"],roles:["PRINCIPAL","T
      SELECT items.key,items.title,items.subtitle,items.route,items.icon,items.created_at::text AS "createdAt",r.read_at::text AS "readAt"
      FROM items LEFT JOIN dashboard_notification_reads r ON r.user_id=$2 AND r.notification_key=items.key
      ORDER BY items.created_at DESC LIMIT 100`,
-    [user!.tenantId,user!.id,user!.role,teacherScope?.branchId??user!.branchId,teacherScope?.className??null],
+    [user!.tenantId,user!.id,user!.role,teacherScope?.branchId??user!.branchId,teacherScope?.classNames??null],
   );
   res.status(200).json({ok:true,data:result.rows.map(item=>({...item,read:Boolean(item.readAt)}))});
 });

@@ -37,9 +37,9 @@ export default apiHandler<AcademicRow[]>(
          AND ($3::uuid IS NULL OR a.student_id = $3::uuid)
          AND a.year = $4
          AND ($5::smallint IS NULL OR a.term = $5::smallint)
-         AND ($8::text IS NULL OR regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($8)),'[_ -]+','','g') OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($8)),'[_ -]+','','g'))
+         AND ($8::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($8::text[]) allowed(class_name) WHERE regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g') OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')))
        ORDER BY s.name, a.subject LIMIT $6 OFFSET $7`,
-      [user.tenantId, branchId ?? null, studentId ?? null, year, term, limit, (page - 1) * limit,teacherScope?.className??null],
+      [user.tenantId, branchId ?? null, studentId ?? null, year, term, limit, (page - 1) * limit,teacherScope?.classNames??null],
     );
     const total = Number(result.rows[0]?.totalCount ?? 0);
     res.status(200).json({

@@ -61,7 +61,7 @@ async function resolveMessageScope(
 
   return {
     branchId,
-    className: teacherScope?.className ?? null,
+    classNames: teacherScope?.classNames ?? null,
   };
 }
 
@@ -86,7 +86,7 @@ export default apiHandler<MessageRow[]>(
                AND p.tenant_id=parent_messages.tenant_id
                AND (
                  $3::uuid IS NULL
-                 OR ($4::text IS NULL AND (
+                 OR ($4::text[] IS NULL AND (
                    p.preferred_branch_id=$3
                    OR EXISTS (SELECT 1 FROM students s WHERE s.parent_account_id=p.id AND s.branch_id=$3)
                    OR EXISTS (
@@ -95,15 +95,15 @@ export default apiHandler<MessageRow[]>(
                      WHERE a.parent_account_id=p.id AND a.tenant_id=p.tenant_id AND ap.branch_id=$3
                    )
                  ))
-                 OR ($4::text IS NOT NULL AND EXISTS (
-                   SELECT 1 FROM students s
+                 OR ($4::text[] IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM students s,unnest($4::text[]) allowed(class_name)
                    WHERE s.parent_account_id=p.id AND s.branch_id=$3
-                     AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')
-                       OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g'))
+                     AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')
+                       OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))
                  ))
                )
            )`,
-        [user!.tenantId, input.parentAccountId, scope.branchId, scope.className],
+        [user!.tenantId, input.parentAccountId, scope.branchId, scope.classNames],
       );
       res.status(200).json({ok:true,data:[]});return;
     }
@@ -132,7 +132,7 @@ export default apiHandler<MessageRow[]>(
             AND is_active = true
             AND (
               $3::uuid IS NULL
-              OR ($4::text IS NULL AND (
+              OR ($4::text[] IS NULL AND (
                 preferred_branch_id=$3
                 OR EXISTS (SELECT 1 FROM students s WHERE s.parent_account_id=parent_accounts.id AND s.branch_id=$3)
                 OR EXISTS (
@@ -141,16 +141,16 @@ export default apiHandler<MessageRow[]>(
                   WHERE a.parent_account_id=parent_accounts.id AND a.tenant_id=parent_accounts.tenant_id AND ap.branch_id=$3
                 )
               ))
-              OR ($4::text IS NOT NULL AND EXISTS (
-                SELECT 1 FROM students s
+              OR ($4::text[] IS NOT NULL AND EXISTS (
+                SELECT 1 FROM students s,unnest($4::text[]) allowed(class_name)
                 WHERE s.parent_account_id=parent_accounts.id AND s.branch_id=$3
-                  AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')
-                    OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g'))
+                  AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')
+                    OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))
               ))
             )
           LIMIT 1
         `,
-        [input.parentAccountId, user!.tenantId, scope.branchId, scope.className],
+        [input.parentAccountId, user!.tenantId, scope.branchId, scope.classNames],
       );
 
       if (!parent.rows[0]) {
@@ -278,7 +278,7 @@ export default apiHandler<MessageRow[]>(
         WHERE m.tenant_id = $1
           AND (
             $3::uuid IS NULL
-            OR ($4::text IS NULL AND (
+            OR ($4::text[] IS NULL AND (
               p.preferred_branch_id=$3
               OR EXISTS (SELECT 1 FROM students s WHERE s.parent_account_id=p.id AND s.branch_id=$3)
               OR EXISTS (
@@ -287,11 +287,11 @@ export default apiHandler<MessageRow[]>(
                 WHERE a.parent_account_id=p.id AND a.tenant_id=p.tenant_id AND ap.branch_id=$3
               )
             ))
-            OR ($4::text IS NOT NULL AND EXISTS (
-              SELECT 1 FROM students s
+            OR ($4::text[] IS NOT NULL AND EXISTS (
+              SELECT 1 FROM students s,unnest($4::text[]) allowed(class_name)
               WHERE s.parent_account_id=p.id AND s.branch_id=$3
-                AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')
-                  OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g'))
+                AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')
+                  OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))
             ))
           )
 
@@ -301,7 +301,7 @@ export default apiHandler<MessageRow[]>(
 
         LIMIT $2
       `,
-      [user!.tenantId, limit, scope.branchId, scope.className],
+      [user!.tenantId, limit, scope.branchId, scope.classNames],
     );
 
     res.status(200).json({

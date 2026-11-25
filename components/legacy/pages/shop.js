@@ -13,15 +13,24 @@ window.Pages=window.Pages||{};
       <rect x="${70+seed*13%60}" y="${50+seed*7%40}" width="52" height="52" rx="14" fill="${p.hue}" opacity=".55"/>
     </svg>`;
   }
+  function productCampusFields(product={}){
+    const campuses=DB.liveBranches();
+    const selected=new Set((product.branchIds?.length?product.branchIds:campuses.map(campus=>campus.id)).map(String));
+    return `<div class="field"><label>Available campuses</label><div class="product-campus-picker">
+      ${campuses.map(campus=>`<label class="product-campus-option"><input type="checkbox" data-product-campus value="${esc(campus.id)}" ${selected.has(String(campus.id))?'checked':''}><span>${esc(campus.name)}</span></label>`).join('')}
+    </div><div class="small muted">Select one or more campuses where this product should appear.</div></div>`;
+  }
+  const selectedProductCampusIds=root=>[...root.querySelectorAll('[data-product-campus]:checked')].map(input=>input.value);
 
   Pages.products={
     render(){
+      const canManage=DB.currentRole?.name==='Super Admin';
       const stats=DB.shopStats||{};
       const bestSeller=stats.bestSeller||null;
       const stockAlerts=Number(stats.lowStock||0)+Number(stats.outOfStock||0);
       return `
         ${UI.pageHead('Products','School shop catalogue — uniforms, stationery and more, sold in the parent app.',
-          `<button class="btn btn-primary" id="addProd">${MCIcon('plus')} Add Product</button>`)}
+          canManage?`<button class="btn btn-primary" id="addProd">${MCIcon('plus')} Add Product</button>`:'')}
         <div class="grid cards-4" style="margin-bottom:20px">
           ${UI.statCard({icon:'products',tint:'t-orange',label:'Active Products',value:F(Number(stats.activeProducts||0)),deltaHtml:`<span class="delta flat">live catalogue</span>`})}
           ${UI.statCard({icon:'orders',tint:'t-green',label:'Shop Revenue',value:R(Number(stats.revenueCents||0)/100),deltaHtml:`<span class="delta flat">${F(Number(stats.paidOrders||0))} paid ${Number(stats.paidOrders||0)===1?'order':'orders'} this month</span>`})}
@@ -34,14 +43,14 @@ window.Pages=window.Pages||{};
             <div style="padding:14px 16px">
               <div style="display:flex;align-items:flex-start;gap:8px">
                 <div style="min-width:0"><div style="font-weight:700;color:var(--ink-900)">${esc(p.name)}</div>
-                <div class="small muted">${p.cat}</div></div>
+                <div class="small muted">${p.cat}</div><div class="small muted" style="margin-top:3px">${esc((p.branchNames||[]).join(', ')||'No campuses assigned')}</div></div>
                 <span style="margin-left:auto;font-weight:800;color:var(--ink-900)">${R(p.price)}</span>
               </div>
               <div class="divider" style="margin:11px 0 10px"></div>
               <div style="display:flex;align-items:center;gap:8px">
                 ${UI.status(p.status)}
                 <span class="small muted" style="margin-left:auto">${p.sold} sold</span>
-                <button class="icon-btn" data-pmenu="${i}">${MCIcon('more')}</button>
+                ${canManage?`<button class="icon-btn" data-pmenu="${i}">${MCIcon('more')}</button>`:''}
               </div>
             </div>
           </div>`).join('')}</div>`;
@@ -60,6 +69,7 @@ window.Pages=window.Pages||{};
                 <div class="field"><label>Category</label><select data-f="cat">${['Uniform','Stationery','Accessories','Books'].map(c=>`<option ${p.cat===c?'selected':''}>${c}</option>`).join('')}</select></div>
               </div>
               <div class="field"><label>Available colours (comma separated)</label><input type="text" data-f="colors" value="${esc((p.colors||[]).join(', '))}" placeholder="e.g. Red, Blue, Green"></div>
+              ${productCampusFields(p)}
               <div class="field"><label>Replace image (optional)</label><label class="file-picker">${MCIcon('upload')}<strong>Choose product image</strong><span data-file-name>PNG or JPG</span><input type="file" data-f="image" accept="image/png,image/jpeg"></label></div>`,
             foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Save</button>`,
             mount(r,close){
@@ -69,15 +79,17 @@ window.Pages=window.Pages||{};
               r.querySelector('[data-s]').addEventListener('click',async()=>{
                 const v=UI.formVals(r);
                 try{
+                  const branchIds=selectedProductCampusIds(r);
+                  if(!branchIds.length){UI.toast('Select at least one campus','alert');return;}
                   const file=imageInput.files[0];
                   const imageData=file?await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file);}):undefined;
                   const response=await MobsieApi.mutate('/api/shop/products',{method:'PUT',body:JSON.stringify({
                     id:p.id,name:v.name||p.name,category:v.cat,price:+v.price,stock:p.stock,
                     status:p.status==='Hidden'?'HIDDEN':p.stock===0?'OUT_OF_STOCK':'ACTIVE',
-                    colors:String(v.colors||'').split(',').map(c=>c.trim()).filter(Boolean),imageData
+                    colors:String(v.colors||'').split(',').map(c=>c.trim()).filter(Boolean),branchIds,imageData
                   })});
                   const saved=response.data[0];
-                  Object.assign(p,{name:saved.name,price:Number(saved.price),cat:saved.category,stock:saved.stock,colors:saved.colors||[],imageUrl:saved.imageUrl,status:saved.status==='HIDDEN'?'Hidden':saved.status==='OUT_OF_STOCK'?'Out of Stock':saved.stock<20?'Low Stock':'Active'});
+                  Object.assign(p,{name:saved.name,price:Number(saved.price),cat:saved.category,stock:saved.stock,colors:saved.colors||[],branchIds:saved.branchIds||branchIds,branchNames:saved.branchNames||[],imageUrl:saved.imageUrl,status:saved.status==='HIDDEN'?'Hidden':saved.status==='OUT_OF_STOCK'?'Out of Stock':saved.stock<20?'Low Stock':'Active'});
                   close();UI.toast('Product updated in Neon');App.refresh();
                 }catch(error){UI.toast(error.message,'alert');}
               });
@@ -107,7 +119,7 @@ window.Pages=window.Pages||{};
           }},
         ],{align:'right'});
       });
-      root.querySelector('#addProd').addEventListener('click',()=>UI.modal({
+      root.querySelector('#addProd')?.addEventListener('click',()=>UI.modal({
         title:'Add Product',
         body:`<div class="form-row">
             <div class="field"><label>Product name</label><input type="text" data-f="name" placeholder="e.g. Summer Hat"></div>
@@ -116,7 +128,7 @@ window.Pages=window.Pages||{};
             <div class="field"><label>Price (R)</label><input type="number" data-f="price" placeholder="0.00"></div>
             <div class="field"><label>Initial stock</label><input type="number" data-f="stock" placeholder="0"></div></div>
           <div class="field"><label>Available colours (comma separated)</label><input type="text" data-f="colors" placeholder="e.g. Red, Blue, Green"></div>
-          <div class="field"><label>Available in</label><select data-f="avail"><option>All campus shops</option><option>Selected campuses</option></select></div>
+          ${productCampusFields()}
           <div class="field"><label>Product image</label><label class="file-picker">${MCIcon('upload')}<strong>Choose product image</strong><span data-file-name>PNG or JPG, up to 5 MB</span><input type="file" data-f="image" accept="image/png,image/jpeg"></label></div>`,
         foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Add Product</button>`,
         mount(r,close){
@@ -126,6 +138,8 @@ window.Pages=window.Pages||{};
           r.querySelector('[data-s]').addEventListener('click',async()=>{
             const v=UI.formVals(r);
             if(!v.name||!v.price){UI.toast('Product name and price are required','alert');return;}
+            const branchIds=selectedProductCampusIds(r);
+            if(!branchIds.length){UI.toast('Select at least one campus','alert');return;}
             const hues=['#F97316','#16A34A','#7C3AED','#2563EB','#0D9488','#DB2777'];
             const stock=Math.round(+v.stock)||0;
             try{
@@ -134,11 +148,11 @@ window.Pages=window.Pages||{};
               const imageData=file?await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file);}):undefined;
               const response=await MobsieApi.mutate('/api/shop/products',{method:'POST',body:JSON.stringify({
                 name:v.name,category:v.cat,price:+v.price,stock,status:stock===0?'OUT_OF_STOCK':'ACTIVE',
-                colors:String(v.colors||'').split(',').map(c=>c.trim()).filter(Boolean),imageData
+                colors:String(v.colors||'').split(',').map(c=>c.trim()).filter(Boolean),branchIds,imageData
               })});
               const saved=response.data[0];
               DB.products.unshift({id:saved.id,name:saved.name,cat:saved.category,price:Number(saved.price),stock:saved.stock,sold:saved.sold,colors:saved.colors||[],
-                status:saved.status==='OUT_OF_STOCK'?'Out of Stock':saved.stock<20?'Low Stock':'Active',imageUrl:saved.imageUrl,hue:hues[v.name.length%hues.length]});
+                branchIds:saved.branchIds||branchIds,branchNames:saved.branchNames||[],status:saved.status==='OUT_OF_STOCK'?'Out of Stock':saved.stock<20?'Low Stock':'Active',imageUrl:saved.imageUrl,hue:hues[v.name.length%hues.length]});
               DB.log('Added product',v.name,'ok');
               close();UI.toast(v.name+' saved to Neon and published');App.refresh();
             }catch(error){UI.toast(error.message,'alert');}

@@ -632,10 +632,33 @@ table.mc thead th.num{text-align:right}
 .people-edit-form .field{min-width:0;margin:0}
 .people-edit-form__wide{grid-column:1 / -1}
 .people-edit-form .field label{margin-bottom:8px;color:#334155;font-size:12.5px;font-weight:750}
-.people-edit-form .people-edit-control{width:100%;height:50px;box-sizing:border-box;border:1px solid #dbe3ee;border-radius:13px;padding:0 14px;background:#fff;color:var(--ink-800);font-size:15px;line-height:1.2;box-shadow:0 1px 1px rgba(15,23,42,.02);transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
-.people-edit-form select.people-edit-control{appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364778f' stroke-width='2.4'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center}
-.people-edit-form .people-edit-control:hover{border-color:#bdcad9}
-.people-edit-form .people-edit-control:focus{outline:none;border-color:var(--orange-400);box-shadow:0 0 0 4px var(--orange-100);background:#fff}
+.people-edit-form .people-edit-control,.people-edit-form input:not([type=file]),.people-edit-form select,.people-edit-form textarea{width:100%;box-sizing:border-box;border:1px solid #dbe3ee;border-radius:13px;background:#fff;color:var(--ink-800);font-size:15px;line-height:1.2;box-shadow:0 1px 1px rgba(15,23,42,.02);transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
+.people-edit-form .people-edit-control,.people-edit-form input:not([type=file]),.people-edit-form select{height:50px;padding:0 14px}
+.people-edit-form textarea,.people-edit-form textarea.people-edit-control{height:auto;min-height:108px;padding:14px;line-height:1.5;resize:vertical}
+.people-edit-form select,.people-edit-form select.people-edit-control{appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364778f' stroke-width='2.4'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center}
+.people-edit-form .people-edit-control:hover,.people-edit-form input:not([type=file]):hover,.people-edit-form select:hover,.people-edit-form textarea:hover{border-color:#bdcad9}
+.people-edit-form .people-edit-control:focus,.people-edit-form input:not([type=file]):focus,.people-edit-form select:focus,.people-edit-form textarea:focus{outline:none;border-color:var(--orange-400);box-shadow:0 0 0 4px var(--orange-100);background:#fff}
+.people-edit-form .people-edit-control::placeholder{color:#94a3b8;opacity:1}
+.people-edit-form .people-date-control{color-scheme:light;padding-right:12px}
+.people-edit-form .people-date-control::-webkit-calendar-picker-indicator{width:20px;height:20px;margin:0;padding:8px;border-radius:9px;background-color:#fff7ed;cursor:pointer;opacity:.8;transition:background-color .15s,opacity .15s}
+.people-edit-form .people-date-control::-webkit-calendar-picker-indicator:hover{background-color:#ffedd5;opacity:1}
+.people-edit-form__section-help{margin:-6px 0 16px;color:var(--ink-500);font-size:13px;line-height:1.55}
+.teacher-document-field{display:grid;align-content:start;gap:8px}
+.teacher-document-picker{display:flex!important;align-items:center;gap:12px;min-height:72px;margin:0!important;padding:12px 14px;border:1px dashed #c8d4e3;border-radius:13px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.teacher-document-picker:hover,.teacher-document-picker.has-file{border-color:var(--orange-400);background:#fffaf5;box-shadow:0 0 0 4px var(--orange-100)}
+.teacher-document-picker input{position:absolute;width:1px!important;height:1px!important;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;clip-path:inset(50%)}
+.teacher-document-picker__icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:10px;background:var(--orange-100);color:var(--orange-600)}
+.teacher-document-picker__icon svg{width:19px;height:19px}
+.teacher-document-picker__copy{display:grid;min-width:0;gap:3px}
+.teacher-document-picker__copy strong{color:var(--ink-800);font-size:13.5px;font-weight:800}
+.teacher-document-picker__copy small{overflow:hidden;color:var(--ink-500);font-size:12px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.teacher-document-status{display:flex;align-items:center;gap:5px;color:var(--ink-400);font-size:11.5px;line-height:1.4}
+.teacher-document-status.is-uploaded{color:#15803d;font-weight:700}.teacher-document-status svg{width:14px;height:14px}
+.product-campus-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:7px}
+.product-campus-option{display:flex!important;align-items:center;gap:9px;min-width:0;margin:0!important;padding:10px 12px;border:1px solid #dbe3ee;border-radius:11px;background:#fff;color:var(--ink-700)!important;font-size:13px!important;font-weight:700!important;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.product-campus-option:hover,.product-campus-option:has(input:checked){border-color:var(--orange-400);background:#fffaf5;box-shadow:0 0 0 3px var(--orange-100)}
+.product-campus-option input{width:17px!important;height:17px!important;min-width:17px;margin:0;accent-color:var(--orange-500)}
+.product-campus-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .people-edit-form__suffix{position:relative}
 .people-edit-form__suffix .people-edit-control{padding-right:68px}
 .people-edit-form__suffix span{position:absolute;top:50%;right:14px;transform:translateY(-50%);color:var(--ink-400);font-size:13px;font-weight:700;pointer-events:none}
@@ -921,6 +944,7 @@ table.mc thead th.num{text-align:right}
   .modal:has(.learner-enrol-form){width:100%;max-height:100vh;border-radius:0}
   .modal:has(.attendance-capture-form){width:100%}
   .people-edit-form__grid{grid-template-columns:1fr}
+  .product-campus-picker{grid-template-columns:1fr}
   .learner-enrol-form .form-row{grid-template-columns:1fr}
   .learner-profile__stats{grid-template-columns:1fr}
   .learner-profile__hero{align-items:flex-start;flex-wrap:wrap}.learner-profile__status{margin-left:0}

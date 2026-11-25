@@ -26,9 +26,9 @@ export default apiHandler<unknown>(
       if (teacherScope) {
         const permitted = await query(
           `SELECT 1 FROM students s WHERE s.parent_account_id=$1 AND s.tenant_id=$2 AND s.branch_id=$3
-           AND (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')
-             OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')) LIMIT 1`,
-          [id,user!.tenantId,teacherScope.branchId,teacherScope.className],
+           AND EXISTS (SELECT 1 FROM unnest($4::text[]) allowed(class_name) WHERE regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')
+             OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')) LIMIT 1`,
+          [id,user!.tenantId,teacherScope.branchId,teacherScope.classNames],
         );
         if (!permitted.rows[0]) throw new AppError(404,"PARENT_NOT_FOUND","Parent not found in your assigned class.");
       }
@@ -64,11 +64,11 @@ export default apiHandler<unknown>(
              s.created_at::text AS "createdAt"
            FROM students s JOIN branches b ON b.id=s.branch_id
            WHERE s.parent_account_id=$1 AND s.tenant_id=$2
-             AND ($3::uuid IS NULL OR (s.branch_id=$3 AND
-               (regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')
-                OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g'))))
+             AND ($3::uuid IS NULL OR (s.branch_id=$3 AND EXISTS (SELECT 1 FROM unnest($4::text[]) allowed(class_name) WHERE
+               regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')
+                OR regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))))
            ORDER BY s.created_at DESC`,
-          [id, user!.tenantId, teacherScope?.branchId ?? null, teacherScope?.className ?? null],
+          [id, user!.tenantId, teacherScope?.branchId ?? null, teacherScope?.classNames ?? null],
         ),
         query<ParentRow>(
           `SELECT a.id,a.reference,a.child_name AS "childName",a.current_grade AS grade,
@@ -78,10 +78,10 @@ export default apiHandler<unknown>(
            LEFT JOIN application_preferences preference ON preference.application_id=a.id
            LEFT JOIN branches b ON b.id=preference.branch_id
            WHERE a.parent_account_id=$1 AND a.tenant_id=$2
-             AND ($3::uuid IS NULL OR (preference.branch_id=$3 AND
-               regexp_replace(lower(trim(a.current_grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')))
+             AND ($3::uuid IS NULL OR (preference.branch_id=$3 AND EXISTS (SELECT 1 FROM unnest($4::text[]) allowed(class_name) WHERE
+               regexp_replace(lower(trim(a.current_grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))))
            ORDER BY a.created_at DESC`,
-          [id, user!.tenantId, teacherScope?.branchId ?? null, teacherScope?.className ?? null],
+          [id, user!.tenantId, teacherScope?.branchId ?? null, teacherScope?.classNames ?? null],
         ),
         query<ParentRow>(
           `SELECT payment.id,payment.merchant_payment_id AS "merchantPaymentId",

@@ -2,7 +2,7 @@ import { apiHandler, one, pageLimit } from "@/server/api";
 import { query } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { studentSchema, studentUpdateSchema } from "@/server/validation";
-import { requireTeacherScope } from "@/server/teacherScope";
+import { requireTeacherScope, teacherCanAccessClass } from "@/server/teacherScope";
 
 type StudentRow = {
   id: string;
@@ -17,6 +17,7 @@ type StudentRow = {
   enrollmentStatus: string;
   dateOfBirth: string;
   onboardingProfile: Record<string, unknown>;
+  photoConsent: boolean | null;
   totalCount: string;
 };
 
@@ -35,7 +36,7 @@ export default apiHandler<unknown>(
     if (req.method === "POST") {
       const input = studentSchema.parse(req.body);
       await assertBranchAccess(input.branchId);
-      if (teacherScope && ![input.grade,input.className].some(value=>value.replace(/[_\s-]+/g,"").toLowerCase()===teacherScope.className.replace(/[_\s-]+/g,"").toLowerCase())) {
+      if (!teacherCanAccessClass(teacherScope,input.grade,input.className)) {
         throw new AppError(403,"FORBIDDEN","Teachers can only manage learners in their assigned class.");
       }
       const saved = await query<StudentRow>(
@@ -52,7 +53,7 @@ export default apiHandler<unknown>(
       const existing = await query<{ branchId: string; grade: string; className: string }>("SELECT branch_id AS \"branchId\",grade,class_name AS \"className\" FROM students WHERE id=$1 AND tenant_id=$2", [input.id,user.tenantId]);
       if (!existing.rows[0]) throw new AppError(404, "STUDENT_NOT_FOUND", "That learner no longer exists.");
       await assertBranchAccess(input.branchId ?? existing.rows[0].branchId);
-      if (teacherScope && ![input.grade??existing.rows[0].grade,input.className??existing.rows[0].className].some(value=>value.replace(/[_\s-]+/g,"").toLowerCase()===teacherScope.className.replace(/[_\s-]+/g,"").toLowerCase())) {
+      if (!teacherCanAccessClass(teacherScope,input.grade??existing.rows[0].grade,input.className??existing.rows[0].className)) {
         throw new AppError(403,"FORBIDDEN","Teachers can only manage learners in their assigned class.");
       }
       const saved = await query<StudentRow>(
@@ -70,7 +71,7 @@ export default apiHandler<unknown>(
       const existing = await query<{ branchId: string; grade: string; className: string }>("SELECT branch_id AS \"branchId\",grade,class_name AS \"className\" FROM students WHERE id=$1 AND tenant_id=$2", [id,user.tenantId]);
       if (!existing.rows[0]) throw new AppError(404, "STUDENT_NOT_FOUND", "That learner no longer exists.");
       await assertBranchAccess(existing.rows[0].branchId);
-      if (teacherScope && ![existing.rows[0].grade,existing.rows[0].className].some(value=>value.replace(/[_\s-]+/g,"").toLowerCase()===teacherScope.className.replace(/[_\s-]+/g,"").toLowerCase())) {
+      if (!teacherCanAccessClass(teacherScope,existing.rows[0].grade,existing.rows[0].className)) {
         throw new AppError(403,"FORBIDDEN","Teachers can only manage learners in their assigned class.");
       }
       await query("DELETE FROM students WHERE id=$1 AND tenant_id=$2", [id,user.tenantId]);
@@ -85,18 +86,20 @@ export default apiHandler<unknown>(
       `SELECT s.id, s.application_id AS "applicationId",s.branch_id AS "branchId", s.name, s.date_of_birth::text AS "dateOfBirth",b.name AS "branchName", s.grade,
         s.class_name AS "className", s.parent_name AS "parentName",
         s.attendance_rate::float AS "attendanceRate",
-        s.enrollment_status AS "enrollmentStatus",s.onboarding_profile AS "onboardingProfile", count(*) OVER()::text AS "totalCount"
+        s.enrollment_status AS "enrollmentStatus",s.onboarding_profile AS "onboardingProfile",
+        ac.photo_consent AS "photoConsent", count(*) OVER()::text AS "totalCount"
        FROM students s JOIN branches b ON b.id = s.branch_id
+       LEFT JOIN application_consents ac ON ac.application_id = s.application_id
        WHERE s.tenant_id = $1
          AND ($2::uuid IS NULL OR s.branch_id = $2::uuid)
          AND ($3 = '' OR to_tsvector('simple', s.name || ' ' || s.parent_name || ' ' || s.grade)
               @@ plainto_tsquery('simple', $3))
          AND ($4::uuid IS NULL OR s.id < $4::uuid)
-         AND ($6::text IS NULL OR
-           regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($6)),'[_ -]+','','g') OR
-           regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($6)),'[_ -]+','','g'))
+         AND ($6::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($6::text[]) allowed(class_name) WHERE
+           regexp_replace(lower(trim(s.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g') OR
+           regexp_replace(lower(trim(s.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')))
        ORDER BY s.created_at DESC, s.id DESC LIMIT $5`,
-      [user.tenantId, branchId ?? null, search, cursor ?? null, limit + 1, teacherScope?.className ?? null],
+      [user.tenantId, branchId ?? null, search, cursor ?? null, limit + 1, teacherScope?.classNames ?? null],
     );
     const hasMore = result.rows.length > limit;
     const rows = result.rows.slice(0, limit);

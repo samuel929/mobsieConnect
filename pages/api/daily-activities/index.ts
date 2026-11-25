@@ -4,7 +4,7 @@ import { AppError } from "@/server/errors";
 import { dailyActivitySchema } from "@/server/validation";
 import { publishRealtime } from "@/server/realtime";
 import { requireDashboardPermission } from "@/server/auth";
-import { requireTeacherScope } from "@/server/teacherScope";
+import { requireTeacherScope, teacherCanAccessClass } from "@/server/teacherScope";
 
 export default apiHandler<unknown>(
   { methods: ["GET", "POST"] },
@@ -24,7 +24,7 @@ export default apiHandler<unknown>(
       if (user.branchId && user.branchId !== input.branchId) {
         throw new AppError(403, "FORBIDDEN", "Your role can only manage activities at its assigned campus.");
       }
-      if (teacherScope && input.className.replace(/[_\s-]+/g,"").toLowerCase()!==teacherScope.className.replace(/[_\s-]+/g,"").toLowerCase()) {
+      if (!teacherCanAccessClass(teacherScope,input.className)) {
         throw new AppError(403,"FORBIDDEN","Teachers can only create activities for their assigned class.");
       }
       const branch = await query<{ id: string }>(
@@ -55,15 +55,15 @@ export default apiHandler<unknown>(
          AND ($3::text IS NULL OR lower(trim(d.class_name))=lower(trim($3)))
          AND ($4::date IS NULL OR d.activity_date=$4::date)
          AND ($5::uuid IS NULL OR d.branch_id=$5)
-         AND ($6::text IS NULL OR regexp_replace(lower(trim(d.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($6)),'[_ -]+','','g'))
+         AND ($6::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($6::text[]) allowed(class_name) WHERE regexp_replace(lower(trim(d.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')))
        ORDER BY d.activity_date DESC,d.start_time ASC`,
       [
         user.tenantId,
         user.branchId ?? branchId ?? null,
-        teacherScope?.className ?? className ?? null,
+        teacherScope ? (className&&teacherCanAccessClass(teacherScope,className)?className:null) : className ?? null,
         activityDate ?? null,
         user.branchId,
-        teacherScope?.className ?? null,
+        teacherScope?.classNames ?? null,
       ],
     );
     res.status(200).json({ ok: true, data: rows.rows });

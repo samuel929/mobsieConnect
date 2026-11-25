@@ -18,8 +18,8 @@ export default apiHandler<{ saved: number }>(
       const valid = await client.query(
         `SELECT count(*)::int AS count FROM students
          WHERE tenant_id = $1 AND branch_id = $2 AND id = ANY($3::uuid[])
-           AND ($4::text IS NULL OR regexp_replace(lower(trim(grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g') OR regexp_replace(lower(trim(class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g'))`,
-        [user.tenantId, input.branchId, input.entries.map((entry) => entry.studentId),teacherScope?.className??null],
+           AND ($4::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($4::text[]) allowed(allowed_class) WHERE regexp_replace(lower(trim(grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.allowed_class)),'[_ -]+','','g') OR regexp_replace(lower(trim(class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.allowed_class)),'[_ -]+','','g')))`,
+        [user.tenantId, input.branchId, input.entries.map((entry) => entry.studentId),teacherScope?.classNames??null],
       );
       if (valid.rows[0].count !== input.entries.length) {
         throw new AppError(422, "INVALID_STUDENTS", "One or more learners are outside your assigned campus or class.");

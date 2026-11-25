@@ -3,10 +3,44 @@ window.Pages=window.Pages||{};
 (function(){
   const esc=UI.esc, F=DB.fmtN, R=DB.fmtR;
   const schoolGradeOf=branchName=>{const value=String(branchName||'').trim();return !value||value==='—'?'—':/soshanguve/i.test(value)?'Grade A':'Grade B';};
+  const learnerState={socialConsent:'all'};
 
   /* ---------- Learners ---------- */
-  function openLearner(l){
+  async function openLearner(l){
     const profile=l.onboardingProfile||{};
+    const normal=value=>String(value||'').trim().toLowerCase();
+    const linkedApplication=(DB.applications||[]).find(application=>
+      (l.applicationId&&[
+        application.dbId,
+        application.databaseId,
+        application.applicationId,
+        application.id
+      ].some(value=>normal(value)===normal(l.applicationId)))||
+      (normal(application.child)===normal(l.name)&&normal(application.parent)===normal(l.parent))
+    );
+    if(window.MobsieOpenApplicationDetails&&(l.applicationId||linkedApplication)){
+      const application=linkedApplication||{
+        dbId:l.applicationId,
+        applicationId:l.applicationId,
+        id:l.applicationId,
+        child:l.name,
+        parent:l.parent,
+        email:profile.parentEmail||'',
+        phone:profile.parentPhone||'',
+        school:l.school,
+        branch:l.branch,
+        grade:l.grade,
+        status:l.status,
+        date:profile.submittedAt||profile.createdAt||''
+      };
+      await window.MobsieOpenApplicationDetails(application,null,{
+        title:'Learner Profile',
+        learner:l,
+        onEdit:()=>editLearner(l),
+        onDeregister:()=>deregisterLearner(l)
+      });
+      return;
+    }
     UI.drawer({
       title:'Learner Profile',
       body:`<div class="learner-profile">
@@ -18,7 +52,7 @@ window.Pages=window.Pages||{};
           <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('school')}</span><div><div class="ms-val">${esc(l.grade)}</div><div class="ms-lbl">Stage / grade</div></div></div>
           <div class="mini-stat"><span class="ms-ic ${l.fees==='Paid'?'t-green':'t-red'}">${MCIcon('payments')}</span><div><div class="ms-val">${l.fees}</div><div class="ms-lbl">Fees status</div></div></div>
         </div>
-        <section class="learner-profile__section"><h4>School placement</h4>${UI.dl([['Age',l.age+' years'],['Parent / guardian',esc(l.parent)],['School',esc(l.school)],['Campus',esc(l.branch)],['School grade',esc(l.schoolGrade||schoolGradeOf(l.branch))],['Class',esc(l.grade)+' '+esc(l.cls)]])}</section>
+        <section class="learner-profile__section"><h4>School placement</h4>${UI.dl([['Age',l.age+' years'],['Parent / guardian',esc(l.parent)],['School',esc(l.school)],['Campus',esc(l.branch)],['School grade',esc(l.schoolGrade||schoolGradeOf(l.branch))],['Class',esc(l.grade)+' '+esc(l.cls)],['Social media consent',l.photoConsent===false?'No consent':l.photoConsent===true?'Consent granted':'Not recorded']])}</section>
         ${Object.keys(profile).length?`<section class="learner-profile__section"><h4>Onboarding information</h4>${UI.dl([
           ['Date of birth',esc(l.dateOfBirth||'—')],['Gender',esc(profile.childGender||'—')],['Guardian email',esc(profile.parentEmail||'—')],['Guardian phone',esc(profile.parentPhone||'—')],
           ['Relationship',esc(profile.relationship||'—')],['Preferred start',esc(profile.preferredStartDate||'—')],['Enrollment',esc(String(profile.enrollmentType||'—').replace('_',' '))],
@@ -75,7 +109,8 @@ window.Pages=window.Pages||{};
 
   Pages.learners={
     render(){
-      const rows=App.scoped(DB.learners);
+      const scopedRows=App.scoped(DB.learners);
+      const rows=scopedRows.filter(row=>learnerState.socialConsent==='all'||(learnerState.socialConsent==='no'&&row.photoConsent===false)||(learnerState.socialConsent==='yes'&&row.photoConsent===true)||(learnerState.socialConsent==='unknown'&&row.photoConsent===null));
       const stats=DB.learnerStats||{totalLearners:rows.length,activeLearners:rows.filter(l=>['Enrolled','Active'].includes(l.status)).length,addedThisMonth:0,activePercentage:0};
       const attendance=DB.attendanceStats?.overall||{entries:0,present:0,percentage:0};
       const parentNames=new Set(rows.map(learner=>String(learner.parent||'').trim().toLowerCase()).filter(Boolean));
@@ -97,6 +132,7 @@ window.Pages=window.Pages||{};
           {key:'schoolGrade',label:'School grade',render:r=>UI.badge(r.schoolGrade||schoolGradeOf(r.branch),(r.schoolGrade||schoolGradeOf(r.branch))==='Grade A'?'purple':'ink')},
           {key:'grade',label:'Class',render:r=>`${esc(r.grade)} ${esc(r.cls)}`},
           {key:'parent',label:'Parent'},
+          {key:'photoConsent',label:'Social media',render:r=>r.photoConsent===false?UI.badge('No consent','red'):r.photoConsent===true?UI.badge('Consent granted','green'):UI.badge('Not recorded','ink')},
           {key:'attendance',label:'Attendance',render:r=>`<div style="display:flex;align-items:center;gap:10px;min-width:120px"><span class="meter"><i style="width:${r.attendance}%"></i></span><b style="font-variant-numeric:tabular-nums">${r.attendance}%</b></div>`},
           {key:'fees',label:'Fees',render:r=>{const status=feeStatus(r);return status==='Not available'?UI.badge(status,'ink'):UI.status(status);}},
           {key:'status',label:'Status',render:r=>UI.status(r.status)},
@@ -115,12 +151,20 @@ window.Pages=window.Pages||{};
         <div class="card">
           <div class="card-head"><div><h3>Learner directory</h3><div class="sub">Click a learner to open their full profile</div></div>
             <span class="spacer"></span>
-            <div class="toolbar" style="margin:0"><div class="input-wrap" style="min-width:220px">${MCIcon('search')}<input id="lQ" placeholder="Search learners…"></div></div></div>
+            <div class="toolbar" style="margin:0;display:flex;gap:10px;flex-wrap:wrap"><div class="input-wrap" style="min-width:220px">${MCIcon('search')}<input id="lQ" placeholder="Search learners…"></div>
+              <select id="learnerSocialConsent" aria-label="Filter by social media consent"><option value="all" ${learnerState.socialConsent==='all'?'selected':''}>All social media consent</option><option value="no" ${learnerState.socialConsent==='no'?'selected':''}>No social media consent</option><option value="yes" ${learnerState.socialConsent==='yes'?'selected':''}>Consent granted</option><option value="unknown" ${learnerState.socialConsent==='unknown'?'selected':''}>Not recorded</option></select>
+              <button class="btn btn-ghost btn-sm" id="exportLearnerConsent">${MCIcon('download')} Export current list</button>
+            </div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div>
         </div>`;
     },
     mount(root){
       root.querySelector('#lQ').addEventListener('input',e=>UI.tableFilter(Pages.learners._tid,e.target.value));
+      root.querySelector('#learnerSocialConsent')?.addEventListener('change',event=>{learnerState.socialConsent=event.target.value;App.refresh();});
+      root.querySelector('#exportLearnerConsent')?.addEventListener('click',()=>{
+        const rows=App.scoped(DB.learners||[]).filter(row=>learnerState.socialConsent==='all'||(learnerState.socialConsent==='no'&&row.photoConsent===false)||(learnerState.socialConsent==='yes'&&row.photoConsent===true)||(learnerState.socialConsent==='unknown'&&row.photoConsent===null));
+        UI.downloadCSV('mobsie-social-media-consent-learners.csv',['Child','Parent / guardian','Campus','Class','Social media consent'],rows.map(row=>[row.name,row.parent,row.branch,`${row.grade} ${row.cls}`,row.photoConsent===false?'No consent':row.photoConsent===true?'Consent granted':'Not recorded']));
+      });
       root.querySelector('#lImport').addEventListener('click',()=>{
         UI.downloadCSV('mobsie-learner-import-template.csv',
           ['Child name','Age','Campus','School grade','Class','Parent / guardian','Parent email','Parent phone'],
@@ -394,10 +438,12 @@ window.Pages=window.Pages||{};
         body:`<p class="small muted" style="margin-bottom:16px">Send one private email to every active parent. Recipient addresses are hidden from one another.</p>
           <div class="field"><label>Audience</label><select data-f="branchId"><option value="">All active parents</option>${DB.liveBranches().map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></div>
           <div class="field"><label>Subject</label><input type="text" data-f="subject" maxlength="180" placeholder="Email subject"></div>
-          <div class="field"><label>Message</label><textarea data-f="body" rows="8" placeholder="Write your message to parents"></textarea></div>`,
+          <div class="field"><label>Message</label><textarea data-f="body" rows="12" maxlength="50000" placeholder="Write your message to parents"></textarea><div class="password-help"><span>Up to 50,000 characters</span><span data-email-count>0 / 50,000</span></div></div>`,
         foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>${MCIcon('campaigns')} Send Email</button>`,
         mount(r,close){
-          r.querySelector('[data-x]').addEventListener('click',close);
+            const emailBody=r.querySelector('[data-f="body"]'),emailCount=r.querySelector('[data-email-count]');
+            emailBody.addEventListener('input',()=>{emailCount.textContent=`${emailBody.value.length.toLocaleString()} / 50,000`;});
+            r.querySelector('[data-x]').addEventListener('click',close);
           r.querySelector('[data-s]').addEventListener('click',async()=>{
             const v=UI.formVals(r);if(!v.subject||!v.body){UI.toast('Add a subject and message','alert');return;}
             const button=r.querySelector('[data-s]');button.disabled=true;button.textContent='Sending…';
@@ -417,27 +463,37 @@ window.Pages=window.Pages||{};
       ? `<img src="${esc(t.imageUrl)}" alt="${esc(t.name)}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)">`
       : UI.avatar(t.name,size>50?'xl':'md');
   }
+  const teacherDocumentLabels={ID_COPY:'ID copy',CV:'Curriculum vitae (CV)',QUALIFICATION:'Qualification certificate',POLICE_CLEARANCE:'Police clearance',CONTRACT:'Employment contract',OTHER:'Other supporting document'};
+  const teacherValue=value=>esc(value||'');
+  function teacherDetailsFields(t={}){return `
+    <div class="people-edit-form__section"><div class="people-edit-form__section-title">Personal and employment details</div><div class="people-edit-form__grid">
+      <div class="field"><label>ID / passport number</label><input class="people-edit-control" type="text" data-f="idNumber" maxlength="30" placeholder="Enter ID or passport number" value="${teacherValue(t.idNumber)}"></div><div class="field"><label>Date of birth</label><input class="people-edit-control people-date-control" type="date" data-f="dateOfBirth" value="${teacherValue(t.dateOfBirth)}"></div>
+      <div class="field people-edit-form__wide"><label>Residential address</label><textarea class="people-edit-control" data-f="residentialAddress" maxlength="500" placeholder="Enter the full residential address">${teacherValue(t.residentialAddress)}</textarea></div>
+      <div class="field"><label>Emergency contact name</label><input class="people-edit-control" type="text" data-f="emergencyContactName" maxlength="120" placeholder="Full name" value="${teacherValue(t.emergencyContactName)}"></div><div class="field"><label>Emergency contact phone</label><input class="people-edit-control" type="tel" data-f="emergencyContactPhone" maxlength="24" placeholder="e.g. 082 123 4567" value="${teacherValue(t.emergencyContactPhone)}"></div>
+      <div class="field"><label>Employment type</label><select class="people-edit-control" data-f="employmentType"><option value="">Select type</option>${[['PERMANENT','Permanent'],['CONTRACT','Contract'],['PART_TIME','Part time'],['RELIEF','Relief'],['INTERN','Intern']].map(([value,label])=>`<option value="${value}" ${t.employmentType===value?'selected':''}>${label}</option>`).join('')}</select></div><div class="field"><label>Employment start date</label><input class="people-edit-control people-date-control" type="date" data-f="employmentStartDate" value="${teacherValue(t.employmentStartDate)}"></div>
+      <div class="field"><label>Professional registration number</label><input class="people-edit-control" type="text" data-f="professionalRegistrationNumber" maxlength="80" placeholder="Enter registration number" value="${teacherValue(t.professionalRegistrationNumber)}"></div><div class="field people-edit-form__wide"><label>Qualifications</label><textarea class="people-edit-control" data-f="qualifications" maxlength="2000" placeholder="Degrees, diplomas and teaching certificates">${teacherValue(t.qualifications)}</textarea></div>
+      <div class="field people-edit-form__wide"><label>Internal notes</label><textarea class="people-edit-control" data-f="notes" maxlength="3000" placeholder="Add private administrative notes">${teacherValue(t.notes)}</textarea></div>
+    </div></div>`;}
+  function teacherDocumentFields(t={}){const existing=new Map((t.documents||[]).map(document=>[document.kind,document]));return `<div class="people-edit-form__section teacher-documents"><div class="people-edit-form__section-title">Supporting documents</div><p class="people-edit-form__section-help">PDF, PNG, JPG or WebP. Maximum 8 MB per file. Selecting a file replaces the existing document in that category.</p><div class="people-edit-form__grid">${Object.entries(teacherDocumentLabels).map(([kind,label])=>{const document=existing.get(kind);return `<div class="field teacher-document-field"><label>${label}</label><label class="teacher-document-picker"><span class="teacher-document-picker__icon">${MCIcon('upload')}</span><span class="teacher-document-picker__copy"><strong>${document?'Replace document':'Choose a file'}</strong><small data-teacher-document-name>${document?esc(document.originalName):'PDF or image, up to 8 MB'}</small></span><input type="file" data-teacher-document="${kind}" accept="application/pdf,image/png,image/jpeg,image/webp"></label><div class="teacher-document-status ${document?'is-uploaded':''}">${document?`${MCIcon('check')} Document uploaded`:'No document uploaded'}</div></div>`;}).join('')}</div></div>`;}
+  async function fileData(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});}
+  async function uploadTeacherDocuments(teacher,root){for(const input of root.querySelectorAll('[data-teacher-document]')){const file=input.files?.[0];if(!file)continue;if(file.size>8*1024*1024)throw new Error(`${teacherDocumentLabels[input.dataset.teacherDocument]} must be 8 MB or smaller.`);const response=await MobsieApi.mutate(`/api/team/${encodeURIComponent(teacher.id)}/documents`,{method:'POST',body:JSON.stringify({kind:input.dataset.teacherDocument,originalName:file.name,mimeType:file.type,fileData:await fileData(file)})});teacher.documents=(teacher.documents||[]).filter(document=>document.kind!==response.data.kind);teacher.documents.push(response.data);}}
   function openTeacher(t){
     UI.drawer({
       title:'Teacher Profile',
       body:`
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">${teacherAvatar(t,64)}
           <div><div style="font-size:17px;font-weight:800;color:var(--ink-900)">${esc(t.name)}</div>
-          <div class="muted small">${esc(t.cls)} · ${esc(t.school)}</div></div>
+          <div class="muted small">${esc((t.classNames||[t.cls]).join(' · '))} · ${esc(t.school)}</div></div>
           <span style="margin-left:auto">${UI.status(t.status)}</span></div>
         <div class="grid cards-3" style="gap:10px;margin-bottom:18px">
           <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('learners')}</span><div><div class="ms-val">${t.students}</div><div class="ms-lbl">Learners</div></div></div>
           <div class="mini-stat"><span class="ms-ic t-amber">${MCIcon('star')}</span><div><div class="ms-val">${t.rating}</div><div class="ms-lbl">Parent rating</div></div></div>
           <div class="mini-stat"><span class="ms-ic t-blue">${MCIcon('briefcase')}</span><div><div class="ms-val">${t.years} yrs</div><div class="ms-lbl">Experience</div></div></div>
         </div>
-        ${UI.dl([['Email',esc(t.email)],['Phone',esc(t.phone)],['School',esc(t.school)],['Branch',esc(t.branch)],['Class',esc(t.cls)]])}
+        ${UI.dl([['Email',esc(t.email)],['Phone',esc(t.phone)],['School',esc(t.school)],['Branch',esc(t.branch)],['Classes',esc((t.classNames||[t.cls]).join(', '))],['ID / passport',esc(t.idNumber||'Not captured')],['Date of birth',esc(t.dateOfBirth||'Not captured')],['Address',esc(t.residentialAddress||'Not captured')],['Emergency contact',esc([t.emergencyContactName,t.emergencyContactPhone].filter(Boolean).join(' · ')||'Not captured')],['Employment type',esc(String(t.employmentType||'Not captured').replaceAll('_',' ').toLowerCase())],['Employment start',esc(t.employmentStartDate||'Not captured')],['Registration number',esc(t.professionalRegistrationNumber||'Not captured')],['Qualifications',esc(t.qualifications||'Not captured')],['Notes',esc(t.notes||'None')]])}
         <div class="divider"></div>
-        <h4 style="margin-bottom:10px">This week</h4>
-        <div class="feed">
-          <div class="feed-item"><span class="f-ic t-green">${MCIcon('attendance')}</span><div class="f-txt"><div class="f-main">Attendance captured 5 of 5 days</div><div class="f-sub">Class average 93%</div></div></div>
-          <div class="feed-item"><span class="f-ic t-blue">${MCIcon('homework')}</span><div class="f-txt"><div class="f-main">3 learning activities posted</div><div class="f-sub">Numbers, shapes & story time</div></div></div>
-          <div class="feed-item"><span class="f-ic t-amber">${MCIcon('gallery')}</span><div class="f-txt"><div class="f-main">18 photos shared to class gallery</div><div class="f-sub">Approved by principal</div></div></div>
-        </div>`,
+        <h4 style="margin-bottom:10px">Supporting documents</h4>
+        <div class="feed">${(t.documents||[]).length?(t.documents||[]).map(document=>`<div class="feed-item"><span class="f-ic t-blue">${MCIcon('documents')}</span><div class="f-txt"><div class="f-main">${esc(teacherDocumentLabels[document.kind]||document.kind)}</div><div class="f-sub">${esc(document.originalName)}</div></div><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="/api/team/${encodeURIComponent(t.id)}/documents/${encodeURIComponent(document.id)}">View</a><a class="btn btn-ghost btn-sm" href="/api/team/${encodeURIComponent(t.id)}/documents/${encodeURIComponent(document.id)}?disposition=attachment">Download</a><button class="btn btn-ghost btn-sm" data-remove-document="${esc(document.id)}">Remove</button></div>`).join(''):'<div class="muted small">No supporting documents uploaded.</div>'}</div>`,
       foot:`<button class="btn btn-ghost" data-edit>${MCIcon('edit')} Edit</button>
             <button class="btn btn-ghost" data-delete>${MCIcon('delete')} Delete</button>
             <button class="btn btn-primary" data-go="attendance">${MCIcon('external')} Open Classroom</button>`,
@@ -445,6 +501,7 @@ window.Pages=window.Pages||{};
         root.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{close();App.go(b.dataset.go);}));
         root.querySelector('[data-edit]').addEventListener('click',()=>{close();editTeacher(t);});
         root.querySelector('[data-delete]').addEventListener('click',()=>{close();deleteTeacher(t);});
+        root.querySelectorAll('[data-remove-document]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Remove this teacher document?'))return;try{await MobsieApi.mutate(`/api/team/${encodeURIComponent(t.id)}/documents/${encodeURIComponent(button.dataset.removeDocument)}`,{method:'DELETE'});t.documents=(t.documents||[]).filter(document=>document.id!==button.dataset.removeDocument);close();UI.toast('Teacher document removed.');openTeacher(t);}catch(error){UI.toast(error.message||'Could not remove the document','alert');}}));
       }
     });
   }
@@ -456,13 +513,15 @@ window.Pages=window.Pages||{};
           <div class="people-edit-form__grid">
             <div class="field people-edit-form__wide"><label>Full name</label><input class="people-edit-control" data-f="name" autocomplete="name" value="${esc(t.name)}"></div>
             <div class="field"><label>Campus</label><select class="people-edit-control" data-f="branch">${DB.liveBranches().map(b=>`<option ${b.name===t.branch?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div>
-            <div class="field"><label>Class / role</label><input class="people-edit-control" data-f="grade" value="${esc(t.grade||t.cls||'Nursery')}"></div>
+            <div class="field"><label>Primary class</label><select class="people-edit-control" data-f="grade">${DB.GRADES.map(g=>`<option ${String(g)===String((t.classNames||[])[0]||t.grade||t.cls)?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+            <div class="field"><label>Second class (optional)</label><select class="people-edit-control" data-f="secondaryClass"><option value="">No second class</option>${DB.GRADES.map(g=>`<option ${String(g)===String((t.classNames||[])[1]||'')?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
             <div class="field"><label>Email address</label><input class="people-edit-control" type="email" data-f="email" autocomplete="email" value="${esc(t.email)}"></div>
             <div class="field"><label>Phone number</label><input class="people-edit-control" type="tel" data-f="phone" autocomplete="tel" value="${esc(t.phone||'')}"></div>
             <div class="field people-edit-form__wide"><label>Experience</label><div class="people-edit-form__suffix"><input class="people-edit-control" type="number" min="0" max="80" data-f="years" value="${esc(t.years||0)}"><span>years</span></div></div>
           </div>
         </div>
-      </div>`,foot:`<div class="people-edit-actions"><button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Save Changes</button></div>`,mount(r,close){r.querySelector('[data-x]').addEventListener('click',close);r.querySelector('[data-s]').addEventListener('click',async()=>{const v=UI.formVals(r),branch=DB.branches.find(b=>b.name===v.branch);if(!v.name||!branch?.id||!v.email){UI.toast('Complete the teacher details','alert');return;}try{const response=await MobsieApi.mutate('/api/team/'+encodeURIComponent(t.id),{method:'PUT',body:JSON.stringify({name:v.name,branchId:branch.id,title:v.grade,yearsExperience:Number(v.years)||0,contactEmail:v.email,contactPhone:v.phone||''})});const saved=response.data;Object.assign(t,{name:saved.name,branch:v.branch,grade:saved.title,cls:saved.title+' A',email:saved.contactEmail||v.email,phone:saved.contactPhone||v.phone,years:saved.yearsExperience});DB.recount();DB.save();close();UI.toast('Teacher changes saved to Neon.');App.refresh();}catch(error){UI.toast(error.message||'Could not update teacher','alert');}});}});
+        ${teacherDetailsFields(t)}${teacherDocumentFields(t)}
+      </div>`,foot:`<div class="people-edit-actions"><button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Save Changes</button></div>`,mount(r,close){r.querySelectorAll('[data-teacher-document]').forEach(input=>input.addEventListener('change',()=>{const name=input.closest('.teacher-document-picker')?.querySelector('[data-teacher-document-name]');if(name)name.textContent=input.files?.[0]?.name||'PDF or image, up to 8 MB';input.closest('.teacher-document-picker')?.classList.toggle('has-file',Boolean(input.files?.[0]));}));r.querySelector('[data-x]').addEventListener('click',close);r.querySelector('[data-s]').addEventListener('click',async()=>{const button=r.querySelector('[data-s]'),v=UI.formVals(r),branch=DB.branches.find(b=>b.name===v.branch),classNames=[v.grade,v.secondaryClass].filter((value,index,array)=>value&&array.indexOf(value)===index);if(!v.name||!branch?.id||!v.email){UI.toast('Complete the teacher details','alert');return;}button.disabled=true;button.textContent='Saving…';try{const payload={name:v.name,branchId:branch.id,title:v.grade,classNames,yearsExperience:Number(v.years)||0,contactEmail:v.email,contactPhone:v.phone||'',idNumber:v.idNumber||'',dateOfBirth:v.dateOfBirth||'',residentialAddress:v.residentialAddress||'',emergencyContactName:v.emergencyContactName||'',emergencyContactPhone:v.emergencyContactPhone||'',employmentType:v.employmentType||'',employmentStartDate:v.employmentStartDate||'',qualifications:v.qualifications||'',professionalRegistrationNumber:v.professionalRegistrationNumber||'',notes:v.notes||''};const response=await MobsieApi.mutate('/api/team/'+encodeURIComponent(t.id),{method:'PUT',body:JSON.stringify(payload)});const saved=response.data;Object.assign(t,{...payload,name:saved.name,branch:v.branch,grade:saved.title,cls:saved.title,classNames:saved.classNames||classNames,email:saved.contactEmail||v.email,phone:saved.contactPhone||v.phone,years:saved.yearsExperience});await uploadTeacherDocuments(t,r);DB.recount();DB.save();close();UI.toast('Teacher details and documents saved.');App.refresh();}catch(error){button.disabled=false;button.textContent='Save Changes';UI.toast(error.message||'Could not update teacher','alert');}});}});
   }
   async function deleteTeacher(t){if(!confirm(`Delete ${t.name}?`))return;try{await MobsieApi.mutate('/api/team/'+encodeURIComponent(t.id),{method:'DELETE'});DB.teachers=DB.teachers.filter(item=>item.id!==t.id);const branch=DB.branches.find(item=>item.name===t.branch);if(branch)branch.teachers=Math.max(0,(branch.teachers||1)-1);DB.recount();DB.save();UI.toast('Teacher deleted.');App.refresh();}catch(error){UI.toast(error.message||'Could not delete teacher','alert');}}
 
@@ -480,7 +539,7 @@ window.Pages=window.Pages||{};
         columns:[
           {key:'name',label:'Teacher',render:r=>`<div class="person-cell">${teacherAvatar(r,38)}<div class="pc-txt"><div class="cell-main">${esc(r.name)}</div><div class="cell-sub">${esc(r.email)}</div></div></div>`},
           {key:'branch',label:'Campus'},
-          {key:'cls',label:'Class'},
+          {key:'cls',label:'Classes',render:r=>esc((r.classNames||[r.cls]).join(', '))},
           {key:'students',label:'Campus learners',num:true},
           {key:'years',label:'Experience',num:true,render:r=>r.years+' yrs'},
           {key:'rating',label:'Rating',render:r=>r.rating&&r.rating!=='—'?`<span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ink-900)"><span style="color:var(--amber-500)">${MCIcon('star')}</span>${r.rating}</span>`:'—'},
@@ -508,14 +567,15 @@ window.Pages=window.Pages||{};
       root.querySelector('#tQ').addEventListener('input',e=>UI.tableFilter(Pages.teachers._tid,e.target.value));
       root.querySelector('#tExp').addEventListener('click',()=>UI.downloadCSV('mobsie-teachers.csv',
         ['Teacher','Email','Campus','Class','Learners','Experience (yrs)','Rating','Status'],
-        DB.teachers.map(t=>[t.name,t.email,t.branch,t.cls,t.students,t.years,t.rating,t.status])));
+        DB.teachers.map(t=>[t.name,t.email,t.branch,(t.classNames||[t.cls]).join(', '),t.students,t.years,t.rating,t.status])));
       root.querySelector('#tAdd').addEventListener('click',()=>UI.modal({
         title:'Add Teacher',
         body:`<div class="field"><label>Full name</label><input type="text" data-f="name" placeholder="Full name"></div>
           <div class="form-row">
             <div class="field"><label>Campus</label><select data-f="branch">${DB.liveBranches().map(b=>`<option>${esc(b.name)}</option>`).join('')}</select></div>
-            <div class="field"><label>Class</label><select data-f="grade">${DB.GRADES.map(g=>`<option>${g}</option>`).join('')}</select></div>
+            <div class="field"><label>Primary class</label><select data-f="grade">${DB.GRADES.map(g=>`<option>${g}</option>`).join('')}</select></div>
           </div>
+          <div class="field"><label>Second class (optional)</label><select data-f="secondaryClass"><option value="">No second class</option>${DB.GRADES.map(g=>`<option>${g}</option>`).join('')}</select></div>
           <div class="field"><label>Email</label><input type="email" data-f="email" placeholder="name@mobsie.co.za"></div>
           <div class="form-row">
             <div class="field"><label>Phone</label><input type="tel" data-f="phone" placeholder="082 555 0182"></div>
@@ -525,7 +585,7 @@ window.Pages=window.Pages||{};
             <label class="file-picker">${MCIcon('upload')}<strong>Choose a profile photo</strong><span data-file-name>PNG or JPG, up to 5 MB</span>
               <input type="file" data-f="image" accept="image/png,image/jpeg">
             </label>
-          </div>`,
+          </div>${teacherDetailsFields()}${teacherDocumentFields()}`,
         foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Add & Invite</button>`,
         mount(r,close){
           const imageInput=r.querySelector('[data-f="image"]');
@@ -542,15 +602,21 @@ window.Pages=window.Pages||{};
             const branch=DB.branches.find(x=>x.name===v.branch);
             if(!branch){UI.toast('Select a valid campus','alert');return;}
             try{
-              const imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
+              const imageData=await fileData(file);
+              const classNames=[v.grade,v.secondaryClass].filter((value,index,array)=>value&&array.indexOf(value)===index);
               const created=await MobsieApi.mutate('/api/team',{method:'POST',body:JSON.stringify({
-                branchId:branch.id,name:v.name,title:v.grade,yearsExperience:+v.years||0,isPrincipal:false,
-                contactEmail:v.email,contactPhone:v.phone||'',imageData
+                branchId:branch.id,name:v.name,title:v.grade,classNames,yearsExperience:+v.years||0,isPrincipal:false,
+                contactEmail:v.email,contactPhone:v.phone||'',idNumber:v.idNumber||'',dateOfBirth:v.dateOfBirth||'',
+                residentialAddress:v.residentialAddress||'',emergencyContactName:v.emergencyContactName||'',emergencyContactPhone:v.emergencyContactPhone||'',
+                employmentType:v.employmentType||'',employmentStartDate:v.employmentStartDate||'',qualifications:v.qualifications||'',
+                professionalRegistrationNumber:v.professionalRegistrationNumber||'',notes:v.notes||'',imageData
               })});
               const member=created.data[0];
-              DB.teachers.unshift({id:member.id,name:v.name,email:v.email,phone:v.phone||'',
+              const teacher={id:member.id,name:v.name,email:v.email,phone:v.phone||'',
               school:DB.SCHOOL_NAME,schoolId:'sch-1',branch:v.branch,grade:v.grade,cls:v.grade+' A',
-              students:0,years:+v.years||0,rating:'—',status:'Active',imageUrl:member.imageUrl});
+              classNames:member.classNames||classNames,students:0,years:+v.years||0,rating:'—',status:'Active',imageUrl:member.imageUrl,
+              idNumber:v.idNumber||'',dateOfBirth:v.dateOfBirth||'',residentialAddress:v.residentialAddress||'',emergencyContactName:v.emergencyContactName||'',emergencyContactPhone:v.emergencyContactPhone||'',employmentType:v.employmentType||'',employmentStartDate:v.employmentStartDate||'',qualifications:v.qualifications||'',professionalRegistrationNumber:v.professionalRegistrationNumber||'',notes:v.notes||'',documents:[]};
+              await uploadTeacherDocuments(teacher,r);DB.teachers.unshift(teacher);
             const b=DB.branches.find(x=>x.name===v.branch); if(b) b.teachers++;
             DB.log('Added teacher',v.name+' — '+v.branch,'ok');
               DB.recount(); DB.save();

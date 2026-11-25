@@ -7,6 +7,7 @@ type Applicant = {
   to: string;
   parentName: string;
   childName: string;
+  remainingBalanceCents?: number | null;
 };
 
 type WaitingListEmail = Applicant & { position?: number; total?: number };
@@ -107,12 +108,17 @@ export function sendApplicationInterviewEmail(input: InterviewEmail) {
 }
 
 export function sendApplicationApprovedEmail(input: Applicant) {
+  const remainingBalance=Number(input.remainingBalanceCents??0);
+  const balanceParagraph=remainingBalance>0
+    ? `Remaining balance due: ${new Intl.NumberFormat("en-ZA",{style:"currency",currency:"ZAR"}).format(remainingBalance/100)}.`
+    : "There is no remaining acceptance balance currently due.";
   return send({
     ...input,
     subject: `Welcome to Mobsie Kids Playschool, ${input.childName}!`,
     heading: "Application accepted",
     paragraphs: [
       `Congratulations! ${input.childName}'s application has been accepted, and we are delighted to welcome your family to Mobsie Kids Playschool.`,
+      balanceParagraph,
       "Onboarding details and the next steps will follow shortly. We cannot wait to get started.",
     ],
   });

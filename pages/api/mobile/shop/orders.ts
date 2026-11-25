@@ -43,8 +43,12 @@ export default apiHandler<Record<string, unknown>[]>(
       const products = await client.query<{ id: string; name: string; price_cents: number; stock: number; colors: string[] }>(
         `SELECT id,name,price_cents,stock,colors FROM shop_products
          WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND status='ACTIVE' AND deleted_at IS NULL
+           AND ($3::uuid IS NULL OR EXISTS (
+             SELECT 1 FROM shop_product_branches assignment
+             WHERE assignment.product_id=shop_products.id AND assignment.branch_id=$3::uuid
+           ))
          ORDER BY id FOR UPDATE`,
-        [parent.tenantId, productIds],
+        [parent.tenantId, productIds, input.branchId ?? null],
       );
       if (products.rows.length !== productIds.length) {
         throw new AppError(422, "PRODUCT_NOT_FOUND", "One or more products are no longer available.");

@@ -77,11 +77,22 @@ export const teamMemberSchema = z.object({
   branchId: z.uuid(),
   name: z.string().trim().min(2).max(100),
   title: z.string().trim().min(2).max(100),
+  classNames: z.array(z.string().trim().min(2).max(100)).min(1).max(2).optional(),
   bio: z.string().trim().max(1000).optional(),
   yearsExperience: z.coerce.number().int().min(0).max(80),
   isPrincipal: z.boolean().default(false),
   contactEmail: z.email().max(254).optional().or(z.literal("")),
   contactPhone: z.string().max(24).optional(),
+  idNumber: z.string().trim().max(30).optional().or(z.literal("")),
+  dateOfBirth: z.iso.date().optional().or(z.literal("")),
+  residentialAddress: z.string().trim().max(500).optional().or(z.literal("")),
+  emergencyContactName: z.string().trim().max(120).optional().or(z.literal("")),
+  emergencyContactPhone: z.string().trim().max(24).optional().or(z.literal("")),
+  employmentType: z.enum(["PERMANENT", "CONTRACT", "PART_TIME", "RELIEF", "INTERN"]).optional().or(z.literal("")),
+  employmentStartDate: z.iso.date().optional().or(z.literal("")),
+  qualifications: z.string().trim().max(2000).optional().or(z.literal("")),
+  professionalRegistrationNumber: z.string().trim().max(80).optional().or(z.literal("")),
+  notes: z.string().trim().max(3000).optional().or(z.literal("")),
   imageData: z.string().startsWith("data:image/").max(8_000_000),
 });
 
@@ -346,6 +357,7 @@ export const shopProductSchema = z.object({
   stock: z.coerce.number().int().min(0).max(10_000_000),
   status: z.enum(["ACTIVE", "HIDDEN", "OUT_OF_STOCK"]).default("ACTIVE"),
   colors: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  branchIds: z.array(z.uuid()).min(1).max(100).optional(),
   // Base64 adds roughly 33% overhead; the endpoint enforces an 8 MB decoded-file limit.
   imageData: z.string().startsWith("data:image/").max(12_000_000).optional(),
 });

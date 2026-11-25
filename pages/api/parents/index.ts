@@ -78,15 +78,15 @@ export default apiHandler<ParentRow[]>(
        WHERE p.tenant_id=$1
          AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.email::text ILIKE '%'||$2||'%')
          AND ($3::uuid IS NULL OR COALESCE(student_branch.branch_id,application_branch.branch_id,p.preferred_branch_id)=$3)
-         AND ($4::text IS NULL OR EXISTS (
+         AND ($4::text[] IS NULL OR EXISTS (
            SELECT 1 FROM students scoped_student
            WHERE scoped_student.parent_account_id=p.id
              AND scoped_student.tenant_id=p.tenant_id
-             AND (regexp_replace(lower(trim(scoped_student.grade)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g')
-               OR regexp_replace(lower(trim(scoped_student.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim($4)),'[_ -]+','','g'))
+             AND EXISTS (SELECT 1 FROM unnest($4::text[]) allowed(class_name) WHERE regexp_replace(lower(trim(scoped_student.grade)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g')
+               OR regexp_replace(lower(trim(scoped_student.class_name)),'[_ -]+','','g')=regexp_replace(lower(trim(allowed.class_name)),'[_ -]+','','g'))
          ))
        ORDER BY p.created_at DESC,p.id DESC`,
-      [user!.tenantId, search, user!.branchId, teacherScope?.className ?? null],
+      [user!.tenantId, search, user!.branchId, teacherScope?.classNames ?? null],
     );
     res.status(200).json({ ok: true, data: result.rows });
   },

@@ -97,9 +97,10 @@ window.Pages=window.Pages||{};
     });
   }
 
-  async function openApplication(a, deregistration = null) {
+  async function openApplication(a, deregistration = null, context = {}) {
   let detail = null;
   const isDeregisteredRecord = Boolean(deregistration);
+  const learnerContext = context?.learner || null;
 
   /**
    * The real database UUID must be available.
@@ -249,7 +250,7 @@ window.Pages=window.Pages||{};
     ['Privacy policy accepted', yesNo(submissionConsents?.privacyAccepted)],
     ['Terms accepted', yesNo(submissionConsents?.termsAccepted)],
     ['Enrolment terms accepted', yesNo(submissionConsents?.enrolmentTermsAccepted)],
-    ['Photography consent', yesNo(submissionConsents?.photoConsent)],
+    ['Social media consent', yesNo(submissionConsents?.photoConsent)],
     ['Accepted at', dateTime(submissionConsents?.acceptedAt)],
   ]);
 
@@ -589,9 +590,10 @@ window.Pages=window.Pages||{};
 
   UI.drawer({
     cls: "application-details-drawer",
-    title:
+    title: context?.title || (
       (isDeregisteredRecord ? "Deregistered learner — " : "Application ") +
-      (detail?.reference || a.id || ""),
+      (detail?.reference || a.id || "")
+    ),
 
     headIcon: `
       <span
@@ -650,6 +652,14 @@ window.Pages=window.Pages||{};
           )}
         </span>
       </div>
+
+      ${learnerContext ? `
+        <div class="learner-profile__stats" style="margin-bottom:18px">
+          <div class="mini-stat"><span class="ms-ic t-green">${MCIcon('attendance')}</span><div><div class="ms-val">${Number(learnerContext.attendance)||0}%</div><div class="ms-lbl">Attendance</div></div></div>
+          <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('school')}</span><div><div class="ms-val">${shown(learnerContext.grade)}</div><div class="ms-lbl">Stage / grade</div></div></div>
+          <div class="mini-stat"><span class="ms-ic ${learnerContext.fees==='Paid'?'t-green':'t-red'}">${MCIcon('payments')}</span><div><div class="ms-val">${shown(learnerContext.fees)}</div><div class="ms-lbl">Fees status</div></div></div>
+        </div>
+      ` : ''}
 
       ${detailSection('Application record', [
         ['Application reference', shown(detail?.reference || a.id)],
@@ -791,7 +801,13 @@ window.Pages=window.Pages||{};
       </div>
     `,
 
-    foot: isDeregisteredRecord ? `
+    foot: learnerContext ? `
+      ${applicationIdentifier ? `<a class="btn btn-ghost" href="/api/applications/${encodeURIComponent(applicationIdentifier)}/pdf" download>
+        ${MCIcon("download")} Download PDF
+      </a>` : ''}
+      <button class="btn btn-ghost" id="learnerProfileEdit">${MCIcon('edit')} Edit learner</button>
+      <button class="btn btn-danger" id="learnerProfileDeregister">${MCIcon('applications')} Deregister</button>
+    ` : isDeregisteredRecord ? `
       ${applicationIdentifier ? `<a class="btn btn-ghost" href="/api/applications/${encodeURIComponent(applicationIdentifier)}/pdf" download>
         ${MCIcon("download")} Download historical PDF
       </a>` : ''}
@@ -832,6 +848,14 @@ window.Pages=window.Pages||{};
     `,
 
     mount(root, close) {
+      root.querySelector('#learnerProfileEdit')?.addEventListener('click',()=>{
+        close();
+        context.onEdit?.();
+      });
+      root.querySelector('#learnerProfileDeregister')?.addEventListener('click',()=>{
+        close();
+        context.onDeregister?.();
+      });
       root.querySelector('#apDelete')?.addEventListener('click',()=>UI.modal({
         title:'Delete application',
         body:`<p>This permanently deletes application <b>${esc(detail?.reference||a.id||'')}</b> and its onboarding documents, payment attempts and form data.</p>
@@ -997,6 +1021,8 @@ window.Pages=window.Pages||{};
   });
 }
 
+  window.MobsieOpenApplicationDetails = openApplication;
+
   function openDeregistrationRecord(record) {
     const application = (DB.applications || []).find(item =>
       String(item.dbId || item.databaseId || item.applicationId || '') === String(record.applicationId || '')
@@ -1053,7 +1079,7 @@ function formatDocumentSize(bytes) {
   );
 }
 
-  const aState={tab:'All'};
+  const aState={tab:'All',socialConsent:'all'};
   function renderApplications(){
     const stats=DB.applicationStats||{};
     const totals=stats.totals||{};
@@ -1068,9 +1094,15 @@ function formatDocumentSize(bytes) {
     const maxCampus=Math.max(1,...campuses.map(campus=>Number(campus.applications||0)));
     const decision=stats.decisions||{};
     const isDeregistrations=aState.tab==='Deregistrations';
-    const rows=isDeregistrations
+    const baseRows=isDeregistrations
       ? App.scoped(DB.deregistrations||[])
       : App.scoped(DB.applications).filter(r=>aState.tab==='All'||(aState.tab==='Waiting List'?r.status==='Waitlisted':r.status===aState.tab));
+    const rows=isDeregistrations?baseRows:baseRows.filter(row=>
+      aState.socialConsent==='all' ||
+      (aState.socialConsent==='no' && row.photoConsent===false) ||
+      (aState.socialConsent==='yes' && row.photoConsent===true) ||
+      (aState.socialConsent==='unknown' && row.photoConsent===null)
+    );
     const tbl=isDeregistrations?UI.table({
       pageSize:9,rows,tableCls:'applications-responsive-table',
       onRow:openDeregistrationRecord,
@@ -1096,6 +1128,7 @@ function formatDocumentSize(bytes) {
           Number(r.consentSignedCount||0)>=5?'Signed':`${Number(r.consentSignedCount||0)}/5 signed`,
           Number(r.consentSignedCount||0)>=5?'green':'amber'
         )},
+        {key:'photoConsent',label:'Social media',render:r=>r.photoConsent===false?UI.badge('No consent','red'):r.photoConsent===true?UI.badge('Consent granted','green'):UI.badge('Not recorded','ink')},
         {key:'status',label:'Status',render:r=>UI.status(r.status)},
         {label:'Actions',sortable:false,render:r=>{
           const identifier=r.dbId||r.databaseId||r.applicationId||r.id;
@@ -1133,6 +1166,15 @@ function formatDocumentSize(bytes) {
       <div class="card">
         <div class="card-body" style="padding-bottom:0">
           <div class="tabs" style="margin-bottom:0">${tabs.map(t=>`<button class="${aState.tab===t?'on':''}" data-tab="${t}">${t}<span class="cnt">${counts[t]}</span></button>`).join('')}</div>
+          ${isDeregistrations?'':`<div class="toolbar" style="margin:14px 0 0;display:flex;gap:10px;flex-wrap:wrap">
+            <select id="applicationSocialConsent" aria-label="Filter by social media consent">
+              <option value="all" ${aState.socialConsent==='all'?'selected':''}>All social media consent</option>
+              <option value="no" ${aState.socialConsent==='no'?'selected':''}>No social media consent</option>
+              <option value="yes" ${aState.socialConsent==='yes'?'selected':''}>Consent granted</option>
+              <option value="unknown" ${aState.socialConsent==='unknown'?'selected':''}>Not recorded</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" id="exportApplicationConsent">${MCIcon('download')} Export current list</button>
+          </div>`}
         </div>
         <div class="card-body" style="padding-top:10px;padding-left:0;padding-right:0">${tbl}</div>
       </div>
@@ -1141,6 +1183,11 @@ function formatDocumentSize(bytes) {
   Pages.applications={
     render:renderApplications,
     mount(root){
+      root.querySelector('#applicationSocialConsent')?.addEventListener('change',event=>{aState.socialConsent=event.target.value;App.refresh();});
+      root.querySelector('#exportApplicationConsent')?.addEventListener('click',()=>{
+        const rows=App.scoped(DB.applications||[]).filter(row=>aState.socialConsent==='all'||(aState.socialConsent==='no'&&row.photoConsent===false)||(aState.socialConsent==='yes'&&row.photoConsent===true)||(aState.socialConsent==='unknown'&&row.photoConsent===null));
+        UI.downloadCSV('mobsie-social-media-consent-applications.csv',['Application','Child','Parent / guardian','Email','Phone','Campus','Class','Social media consent'],rows.map(row=>[row.id,row.child,row.parent,row.email,row.phone,row.branch,row.grade,row.photoConsent===false?'No consent':row.photoConsent===true?'Consent granted':'Not recorded']));
+      });
       root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{aState.tab=b.dataset.tab;App.route='applications';document.getElementById('content').innerHTML=renderApplications();UI.hydrate();Pages.applications.mount(document.getElementById('content'));}));
       root.querySelectorAll('[data-app-view]').forEach(button=>button.addEventListener('click',(event)=>{
         event.preventDefault();event.stopPropagation();

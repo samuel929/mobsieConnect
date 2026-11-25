@@ -93,7 +93,7 @@
     if (principal) {
       calls.push(
         request('/api/parents?limit=500'),
-        request(`/api/team?tenantId=${encodeURIComponent(tenant)}&limit=100`),
+        request(`/api/team?tenantId=${encodeURIComponent(tenant)}&limit=100&includePrivate=1`),
         request('/api/applications?limit=100'),
         request('/api/deregistrations?limit=500'),
         request('/api/shop/products?limit=100'),
@@ -178,6 +178,7 @@
         dateOfBirth:student.dateOfBirth,
         age:student.dateOfBirth?Math.max(0,Math.floor((Date.now()-new Date(student.dateOfBirth).getTime())/31557600000)):'',
         onboardingProfile:student.onboardingProfile||{},
+        photoConsent: typeof student.photoConsent === 'boolean' ? student.photoConsent : null,
         attendance: student.attendanceRate,
         fees: '—',
         status: statusLabel(student.enrollmentStatus),
@@ -219,12 +220,18 @@
         branch: member.branchName,
         grade: member.title,
         cls: member.title,
+        classNames: Array.isArray(member.classNames)&&member.classNames.length?member.classNames:[member.title],
         students: Number(member.studentCount || 0),
         years: member.yearsExperience,
         rating: '—',
         status: 'Active',
         imageUrl: member.imageUrl,
         createdAt: member.createdAt,
+        idNumber:member.idNumber||'',dateOfBirth:member.dateOfBirth||'',residentialAddress:member.residentialAddress||'',
+        emergencyContactName:member.emergencyContactName||'',emergencyContactPhone:member.emergencyContactPhone||'',
+        employmentType:member.employmentType||'',employmentStartDate:member.employmentStartDate||'',
+        qualifications:member.qualifications||'',professionalRegistrationNumber:member.professionalRegistrationNumber||'',
+        notes:member.notes||'',documents:Array.isArray(member.documents)?member.documents:[],
       }));
     }
     if (teamStats) {
@@ -251,8 +258,8 @@
         id:account.id,name:account.name,email:account.email,
         role:account.dashboardRoleName||(account.role==='PRINCIPAL'?'Principal':'Teacher'),roleValue:account.role,
         dashboardRoleId:account.dashboardRoleId||'',roleColor:account.dashboardRoleColor||'',
-        branchId:account.branchId||'',teamMemberId:account.teamMemberId||'',className:stageLabel(account.className),
-        scope:[account.branchName,stageLabel(account.className)].filter(Boolean).join(' · ')||'Entire school group',
+        branchId:account.branchId||'',teamMemberId:account.teamMemberId||'',className:stageLabel(account.className),classNames:(account.classNames||[account.className]).filter(Boolean).map(stageLabel),
+        scope:[account.branchName,...(account.classNames||[account.className]).filter(Boolean).map(stageLabel)].filter(Boolean).join(' · ')||'Entire school group',
         last:account.lastLoginAt?new Date(account.lastLoginAt).toLocaleString('en-ZA'):'Never',
         status:account.isActive?'Active':'Suspended',
       }));
@@ -375,6 +382,7 @@
         consentSignedCount: Number(application.consentSignedCount || 0),
         consentFormsComplete: Number(application.consentSignedCount || 0) >= 5,
         lastConsentSignedAt: application.lastConsentSignedAt || '',
+        photoConsent: typeof application.photoConsent === 'boolean' ? application.photoConsent : null,
       }));
       const waitlisted = applications
         .filter((application) => application.status === 'WAITLISTED')
@@ -467,7 +475,7 @@
         id:product.id,name:product.name,cat:product.category,price:Number(product.price),
         stock:product.stock,sold:product.sold,
         status:product.status==='HIDDEN'?'Hidden':product.status==='OUT_OF_STOCK'?'Out of Stock':product.stock<20?'Low Stock':'Active',
-        imageUrl:product.imageUrl,colors:product.colors||[],hue:hues[index%hues.length],
+        imageUrl:product.imageUrl,colors:product.colors||[],branchIds:product.branchIds||[],branchNames:product.branchNames||[],hue:hues[index%hues.length],
       }));
     }
     if (orders?.length) {

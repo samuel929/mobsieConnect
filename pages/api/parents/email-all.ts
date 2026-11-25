@@ -4,7 +4,7 @@ import { query } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { sendParentBroadcastEmail } from "@/server/admissionsMailer";
 
-const schema=z.object({subject:z.string().trim().min(2).max(180),body:z.string().trim().min(2).max(10000),branchId:z.uuid().nullable().optional()});
+const schema=z.object({subject:z.string().trim().min(2).max(180),body:z.string().trim().min(2).max(50000),branchId:z.uuid().nullable().optional()});
 export default apiHandler<{sent:number}>({methods:["POST"],roles:["PRINCIPAL"]},async(req,res,{user})=>{
   const input=schema.parse(req.body);
   const recipients=await query<{email:string}>(`SELECT DISTINCT p.email::text AS email FROM parent_accounts p

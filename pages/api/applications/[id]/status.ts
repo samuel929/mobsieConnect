@@ -50,6 +50,7 @@ type ApplicationStatusRow = {
   childDateOfBirth: string;
   currentGrade: string;
   branchId: string | null;
+  acceptanceFeeCents: number | null;
 };
 
 export default apiHandler<Record<string, unknown>>(
@@ -78,6 +79,7 @@ export default apiHandler<Record<string, unknown>>(
          a.child_date_of_birth::text AS "childDateOfBirth",
          a.current_grade AS "currentGrade",
          p.branch_id AS "branchId",
+         p.acceptance_fee_cents AS "acceptanceFeeCents",
          b.name AS "branchName",
          a.approval_email_sent_at::text AS "approvalEmailSentAt",
          a.waiting_list_email_sent_at::text AS "waitingListEmailSentAt"
@@ -251,6 +253,7 @@ export default apiHandler<Record<string, unknown>>(
         to: application.parentEmail,
         parentName: application.parentName,
         childName: application.childName,
+        remainingBalanceCents: application.acceptanceFeeCents,
       });
       await query(
         "UPDATE applications SET approval_email_sent_at = now() WHERE id = $1",

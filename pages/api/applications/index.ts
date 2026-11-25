@@ -139,6 +139,7 @@ export default apiHandler<unknown>(
          COALESCE(d.document_count, 0)::int AS "documentCount",
          COALESCE(c.consent_signed_count, 0)::int AS "consentSignedCount",
          c.last_consent_signed_at::text AS "lastConsentSignedAt",
+         ac.photo_consent AS "photoConsent",
          CASE WHEN p.application_id IS NULL THEN NULL ELSE jsonb_build_object(
            'branchId', p.branch_id,
            'branchName', b.name,
@@ -164,6 +165,7 @@ export default apiHandler<unknown>(
          ) END AS preferences
        FROM applications a
        LEFT JOIN application_preferences p ON p.application_id = a.id
+       LEFT JOIN application_consents ac ON ac.application_id = a.id
        LEFT JOIN branches b ON b.id = p.branch_id
        LEFT JOIN LATERAL (
          SELECT count(*) AS document_count
