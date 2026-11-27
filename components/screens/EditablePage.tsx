@@ -30,6 +30,7 @@ export type ControlCentreRoute =
   | 'users'
   | 'roles'
   | 'audit'
+  | 'settings'
   | 'profile';
 
 type EditablePageProps = {
