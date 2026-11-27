@@ -18,6 +18,7 @@ export type ApiSuccess<T> = {
     page?: number;
     pageSize?: number;
     totalPages?: number;
+    integration?: Record<string, unknown>;
   };
 };
 

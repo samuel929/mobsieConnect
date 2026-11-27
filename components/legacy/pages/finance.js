@@ -118,7 +118,7 @@ window.Pages=window.Pages||{};
                 ${inv.status!=='Paid'?`<button class="btn btn-green" id="invPaid">${MCIcon('check')} Mark Paid</button>`:''}`,
           mount(root,close){
             root.querySelector('#invPdf').addEventListener('click',()=>{window.location.href='/api/invoices/'+encodeURIComponent(inv.dbId)+'/pdf';});
-            root.querySelector('#invResend').addEventListener('click',async()=>{try{await MobsieApi.mutate('/api/invoices/'+encodeURIComponent(inv.dbId),{method:'PATCH',body:JSON.stringify({action:'RESEND'})});UI.toast('Invoice reminder sent to '+inv.parent);}catch(error){UI.toast(error.message||'Could not resend invoice','alert');}});
+            root.querySelector('#invResend').addEventListener('click',async()=>{try{const response=await MobsieApi.mutate('/api/invoices/'+encodeURIComponent(inv.dbId),{method:'PATCH',body:JSON.stringify({action:'RESEND'})});const email=response.data?.zohoEmail;UI.toast(email?.sent?'Invoice emailed and app reminder sent to '+inv.parent:'App reminder sent, but Zoho email failed: '+(email?.error||'Unknown error'),email?.sent?undefined:'alert');}catch(error){UI.toast(error.message||'Could not resend invoice','alert');}});
             const mp=root.querySelector('#invPaid');
             if(mp) mp.addEventListener('click',async()=>{
               try{
@@ -212,7 +212,8 @@ window.Pages=window.Pages||{};
               const invoice=response.data[0];
               DB.invoices.unshift({dbId:invoice.id,id:invoice.invoiceNumber,parentAccountId:invoice.parentAccountId,parent:invoice.parentName,parentEmail:invoice.parentEmail||'',school:DB.SCHOOL_NAME,branch:invoice.branchName||'Not assigned',branchId:invoice.branchId||'',desc:invoice.description,amount:Number(invoice.amountCents||0)/100,issued:invoice.issuedOn,due:invoice.dueOn,status:'Due'});
               DB.log('Issued invoice',par.name+' — '+R(amt),'info');
-              close();UI.toast('Invoice issued and notification sent to '+par.name);App.refresh();
+              const email=response.meta?.integration?.email;
+              close();UI.toast(email?.sent?'Invoice emailed and app notification sent to '+par.name:'Invoice created, but Zoho email failed: '+(email?.error||'Unknown error'),email?.sent?undefined:'alert');App.refresh();
             }catch(error){UI.toast(error.message||'Could not issue invoice','alert');}
           });
         }

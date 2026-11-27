@@ -5,7 +5,7 @@ import { query } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { requireDashboardPermission } from "@/server/auth";
 import { createAndSendNotification } from "@/server/expoPush";
-import { syncInvoiceToZoho } from "@/server/zoho";
+import { emailZohoInvoice, syncInvoiceToZoho } from "@/server/zoho";
 
 const createSchema=z.object({
   parentAccountId:z.string().uuid(),
@@ -42,12 +42,16 @@ export default apiHandler<Record<string,unknown>[]>({methods:["GET","POST"],role
        VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [user!.tenantId,input.parentAccountId,parent.rows[0].branchId,invoiceNumber,input.description,Math.round(input.amount*100),input.dueOn,user!.id],
     );
-    await syncInvoiceToZoho(String(saved.rows[0].id));
+    const invoiceId=String(saved.rows[0].id);
+    const zohoSync=await syncInvoiceToZoho(invoiceId);
+    const zohoEmail=zohoSync.synced
+      ? await emailZohoInvoice(invoiceId)
+      : {sent:false,error:zohoSync.error??"The invoice could not be synchronized to Zoho."};
     await createAndSendNotification({tenantId:user!.tenantId,parentAccountId:input.parentAccountId,branchId:parent.rows[0].branchId,
       title:"A new invoice has been sent to your app",body:`Invoice ${invoiceNumber}: ${input.description} — R ${input.amount.toFixed(2)}`,
-      sourceType:"INVOICE",sourceId:String(saved.rows[0].id),data:{screen:"Invoices",invoiceId:saved.rows[0].id}});
+      sourceType:"INVOICE",sourceId:invoiceId,data:{screen:"Invoices",invoiceId:saved.rows[0].id}});
     const row=await query<Record<string,unknown>>(`${invoiceSelect} WHERE i.id=$1 AND i.tenant_id=$2`,[saved.rows[0].id,user!.tenantId]);
-    res.status(201).json({ok:true,data:row.rows});return;
+    res.status(201).json({ok:true,data:row.rows,meta:{integration:{sync:zohoSync,email:zohoEmail}}});return;
   }
   const rows=await query<Record<string,unknown>>(`${invoiceSelect} WHERE i.tenant_id=$1 AND ($2::uuid IS NULL OR i.branch_id=$2) ORDER BY i.created_at DESC`,[user!.tenantId,user!.branchId]);
   res.status(200).json({ok:true,data:rows.rows});

@@ -156,6 +156,7 @@ type LocalParent = {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
   zohoContactId: string | null;
   branchId: string | null;
 };
@@ -173,6 +174,98 @@ function contactEmail(contact: Record<string, unknown> | undefined) {
     : [];
   const primary = persons.find(person => Boolean(person.is_primary_contact)) ?? persons[0];
   return textValue(primary?.email).toLowerCase();
+}
+
+function contactPayload(parent: Pick<LocalParent, "id" | "name" | "email" | "phone">, contactName = parent.name) {
+  const names = parent.name.trim().split(/\s+/);
+  return {
+    contact_name: contactName,
+    contact_type: "customer",
+    contact_persons: [{
+      first_name: names.shift() || parent.name,
+      last_name: names.join(" ") || undefined,
+      email: parent.email,
+      phone: parent.phone ?? undefined,
+      mobile: parent.phone ?? undefined,
+      is_primary_contact: true,
+    }],
+    notes: `Mobsie parent account ${parent.id}`,
+  };
+}
+
+async function syncParentsToZoho(
+  config: ZohoConfig,
+  tenantId: string,
+  contacts: Record<string, unknown>[],
+) {
+  const parentResult = await query<LocalParent>(
+    `SELECT id,name,email::text AS email,phone,zoho_contact_id AS "zohoContactId",
+       preferred_branch_id AS "branchId"
+     FROM parent_accounts
+     WHERE tenant_id=$1 AND is_active=true
+     ORDER BY created_at ASC`,
+    [tenantId],
+  );
+  const contactsById = new Map(contacts.map(contact => [textValue(contact.contact_id), contact]));
+  const contactsByEmail = new Map<string, Record<string, unknown>>();
+  const usedNames = new Set<string>();
+  for (const contact of contacts) {
+    const email = contactEmail(contact);
+    if (email && !contactsByEmail.has(email)) contactsByEmail.set(email, contact);
+    const name = textValue(contact.contact_name).toLowerCase();
+    if (name) usedNames.add(name);
+  }
+
+  let created = 0;
+  let linked = 0;
+  let failed = 0;
+  const errors: string[] = [];
+  for (const parent of parentResult.rows) {
+    const email = parent.email.trim().toLowerCase();
+    if (!email) {
+      failed += 1;
+      errors.push(`${parent.name}: missing email address`);
+      continue;
+    }
+    try {
+      const existing = (parent.zohoContactId && contactsById.get(parent.zohoContactId))
+        || contactsByEmail.get(email);
+      let contactId = textValue(existing?.contact_id);
+      if (!contactId) {
+        const baseName = parent.name.trim() || email;
+        const contactName = usedNames.has(baseName.toLowerCase())
+          ? `${baseName} (${email})`.slice(0, 200)
+          : baseName;
+        const response = await zohoRequest<{ contact?: Record<string, unknown> }>(config, "/contacts", {
+          method: "POST",
+          body: contactPayload(parent, contactName),
+        });
+        contactId = textValue(response.contact?.contact_id);
+        if (!contactId) throw new Error("Zoho Invoice did not return a contact ID.");
+        const createdContact = response.contact ?? {
+          contact_id: contactId,
+          contact_name: contactName,
+          contact_persons: contactPayload(parent, contactName).contact_persons,
+        };
+        contacts.push(createdContact);
+        contactsById.set(contactId, createdContact);
+        contactsByEmail.set(email, createdContact);
+        usedNames.add(contactName.toLowerCase());
+        created += 1;
+      } else if (parent.zohoContactId !== contactId) {
+        linked += 1;
+      }
+      await query(
+        `UPDATE parent_accounts SET zoho_contact_id=$2,updated_at=now()
+         WHERE id=$1 AND zoho_contact_id IS DISTINCT FROM $2`,
+        [parent.id, contactId],
+      );
+    } catch (error) {
+      failed += 1;
+      errors.push(`${parent.name}: ${errorMessage(error)}`);
+    }
+  }
+  return { total: parentResult.rowCount ?? parentResult.rows.length, created, linked, failed, errors };
 }
 
 function invoiceDescription(invoice: Record<string, unknown>) {
@@ -202,7 +295,7 @@ async function importZohoInvoices(
   contacts: Record<string, unknown>[],
 ) {
   const parentResult = await query<LocalParent>(
-    `SELECT id,name,email::text AS email,zoho_contact_id AS "zohoContactId",
+    `SELECT id,name,email::text AS email,phone,zoho_contact_id AS "zohoContactId",
        preferred_branch_id AS "branchId"
      FROM parent_accounts WHERE tenant_id=$1`,
     [tenantId],
@@ -314,10 +407,18 @@ export async function syncAllZohoData(tenantId: string) {
       await cacheRecords(tenantId, type, records);
       counts[type.toLowerCase()] = records.length;
     }
+    const contacts = recordsByType.get("CONTACT") ?? [];
+    const parentSync = await syncParentsToZoho(config, tenantId, contacts);
+    counts.parents = parentSync.total;
+    counts.parentContactsCreated = parentSync.created;
+    counts.parentContactsLinked = parentSync.linked;
+    counts.parentContactsFailed = parentSync.failed;
+    counts.contact = contacts.length;
+    await cacheRecords(tenantId, "CONTACT", contacts);
     const imported = await importZohoInvoices(
       tenantId,
       recordsByType.get("INVOICE") ?? [],
-      recordsByType.get("CONTACT") ?? [],
+      contacts,
     );
     counts.invoicesLinked = imported.linked;
     counts.invoicesUnmatched = imported.unmatched;
@@ -403,17 +504,12 @@ async function ensureContact(config: ZohoConfig, invoice: InvoiceRecord) {
   if (invoice.zohoContactId) return invoice.zohoContactId;
   const response = await zohoRequest<{ contact?: { contact_id?: string } }>(config, "/contacts", {
     method: "POST",
-    body: {
-      contact_name: invoice.parentName,
-      contact_type: "customer",
-      contact_persons: [{
-        first_name: invoice.parentName,
-        email: invoice.parentEmail,
-        phone: invoice.parentPhone ?? undefined,
-        is_primary_contact: true,
-      }],
-      notes: `Mobsie parent account ${invoice.parentId}`,
-    },
+    body: contactPayload({
+      id: invoice.parentId,
+      name: invoice.parentName,
+      email: invoice.parentEmail,
+      phone: invoice.parentPhone,
+    }),
   });
   const contactId = response.contact?.contact_id;
   if (!contactId) throw new Error("Zoho Invoice did not return a contact ID.");
@@ -474,6 +570,38 @@ export async function syncInvoiceToZoho(invoiceId: string) {
       [invoiceId, errorMessage(error)],
     );
     return { synced: false, error: errorMessage(error) };
+  }
+}
+
+export async function emailZohoInvoice(invoiceId: string) {
+  const config = getConfig();
+  if (!config) return { sent: false, disabled: true };
+  try {
+    let invoice = await invoiceRecord(invoiceId);
+    if (!invoice) throw new Error("Local invoice was not found.");
+    if (!invoice.zohoInvoiceId) {
+      const sync = await syncInvoiceToZoho(invoiceId);
+      if (!sync.synced) throw new Error(sync.error ?? "The invoice could not be synchronized to Zoho.");
+      invoice = await invoiceRecord(invoiceId);
+    }
+    if (!invoice?.zohoInvoiceId) throw new Error("Zoho invoice ID is unavailable.");
+    if (!invoice.parentEmail.trim()) throw new Error("The parent does not have an email address.");
+    await zohoRequest<Record<string, unknown>>(
+      config,
+      `/invoices/${encodeURIComponent(invoice.zohoInvoiceId)}/email?send_attachment=true`,
+      {
+        method: "POST",
+        body: {
+          send_from_org_email_id: false,
+          to_mail_ids: [invoice.parentEmail.trim()],
+          subject: `Invoice ${invoice.invoiceNumber} from Mobsie Connect`,
+          body: `Dear ${invoice.parentName},<br><br>Your invoice ${invoice.invoiceNumber} for ${invoice.description} is attached.<br><br>Thank you.<br>Mobsie Connect`,
+        },
+      },
+    );
+    return { sent: true, email: invoice.parentEmail, zohoInvoiceId: invoice.zohoInvoiceId };
+  } catch (error) {
+    return { sent: false, error: errorMessage(error) };
   }
 }
 

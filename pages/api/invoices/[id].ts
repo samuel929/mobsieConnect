@@ -4,7 +4,7 @@ import { query } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { requireDashboardPermission } from "@/server/auth";
 import { createAndSendNotification } from "@/server/expoPush";
-import { syncInvoicePaymentToZoho } from "@/server/zoho";
+import { emailZohoInvoice, syncInvoicePaymentToZoho } from "@/server/zoho";
 
 const schema=z.object({action:z.enum(["MARK_PAID","RESEND"])});
 export default apiHandler<Record<string,unknown>>({methods:["PATCH"],roles:["PRINCIPAL"]},async(req,res,{user})=>{
@@ -16,6 +16,7 @@ export default apiHandler<Record<string,unknown>>({methods:["PATCH"],roles:["PRI
      FROM invoices WHERE id=$1 AND tenant_id=$2`,[id,user!.tenantId]);
   const invoice=found.rows[0];
   if(!invoice) throw new AppError(404,"INVOICE_NOT_FOUND","The invoice no longer exists.");
+  let zohoEmail:Record<string,unknown>|null=null;
   if(input.action==="MARK_PAID"){
     if(invoice.status==="CANCELLED") throw new AppError(409,"INVOICE_CANCELLED","A cancelled invoice cannot be marked paid.");
     await query("UPDATE invoices SET status='PAID',paid_at=COALESCE(paid_at,now()) WHERE id=$1",[id]);
@@ -28,9 +29,10 @@ export default apiHandler<Record<string,unknown>>({methods:["PATCH"],roles:["PRI
     );
     await syncInvoicePaymentToZoho(manualPayment.rows[0].id);
   }else{
+    zohoEmail=await emailZohoInvoice(id);
     await createAndSendNotification({tenantId:user!.tenantId,parentAccountId:invoice.parentId,branchId:invoice.branchId,
       title:`Invoice reminder: ${invoice.number}`,body:`${invoice.description} — R ${(invoice.amountCents/100).toFixed(2)}`,
       data:{screen:"Invoices",invoiceId:invoice.id}});
   }
-  res.status(200).json({ok:true,data:{id,action:input.action}});
+  res.status(200).json({ok:true,data:{id,action:input.action,zohoEmail}});
 });
