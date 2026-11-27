@@ -73,6 +73,59 @@ SMTP_PASS=your-smtp-password
 SMTP_FROM="Mobsie Kids <admissions@example.com>"
 ```
 
+## Zoho Invoice v3 integration
+
+Mobsie remains the parent-facing payment experience and Zoho Invoice is the
+financial source of truth. New Mobsie invoices create Zoho customers/invoices,
+completed PayFast or manual payments create Zoho customer payments, and full or
+manual synchronization imports Zoho clients, quotations, invoices, payments,
+expenses and services. Webhooks reconcile paid/cancelled status back into Mobsie.
+
+Create a **Server-based Application** in the Zoho API Console and grant:
+
+```text
+ZohoInvoice.contacts.READ,ZohoInvoice.contacts.CREATE,ZohoInvoice.contacts.UPDATE,
+ZohoInvoice.estimates.READ,ZohoInvoice.estimates.CREATE,ZohoInvoice.estimates.UPDATE,
+ZohoInvoice.invoices.READ,ZohoInvoice.invoices.CREATE,ZohoInvoice.invoices.UPDATE,
+ZohoInvoice.customerpayments.READ,ZohoInvoice.customerpayments.CREATE,
+ZohoInvoice.expenses.READ,ZohoInvoice.expenses.CREATE,ZohoInvoice.expenses.UPDATE,
+ZohoInvoice.settings.READ,ZohoInvoice.items.READ,ZohoInvoice.items.CREATE,ZohoInvoice.items.UPDATE
+```
+
+Exchange the authorization code with `access_type=offline` and save its refresh
+token in the server environment. Configure:
+
+```env
+ZOHO_ENABLED=true
+ZOHO_CLIENT_ID=
+ZOHO_CLIENT_SECRET=
+ZOHO_REFRESH_TOKEN=
+ZOHO_ORGANIZATION_ID=
+ZOHO_ACCOUNTS_URL=https://accounts.zoho.com
+ZOHO_API_BASE_URL=https://www.zohoapis.com/invoice/v3
+ZOHO_WEBHOOK_SECRET=generate-a-long-random-secret
+```
+
+If Zoho OAuth returns another `accounts-server` or `api_domain`, use those URLs
+instead. Never expose these values through Expo or `NEXT_PUBLIC_` variables.
+
+In Zoho Invoice create invoice workflow webhooks for created, updated, paid and
+voided invoices. Point them to:
+
+```text
+https://YOUR-DOMAIN/api/integrations/zoho/webhook?secret=YOUR_ZOHO_WEBHOOK_SECRET
+```
+
+`GET /api/integrations/zoho/status` checks the authenticated connection.
+`POST /api/integrations/zoho/status` retries pending local records and imports
+all supported Zoho Invoice financial records. Both routes require Finance
+dashboard permission. The Settings → Integrations panel exposes connection
+health, the last successful synchronization and a manual Sync Now action.
+
+Run `npm run db:migrate` after deploying this version. Migrations `062` and `063`
+add Zoho identifiers, webhook idempotency, synchronization state and the
+deduplicated financial record cache.
+
 Open [http://localhost:3000/login](http://localhost:3000/login).
 
 ## Mobile configuration

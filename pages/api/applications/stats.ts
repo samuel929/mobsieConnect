@@ -129,6 +129,8 @@ export default apiHandler<unknown>(
       ok: true,
       data: {
         period,
+        generatedAt: new Date().toISOString(),
+        source: "database",
         totals: totalsResult.rows[0] ?? {
           applications: 0, documentsComplete: 0,
           approved: 0, enrolled: 0, pendingReview: 0,

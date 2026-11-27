@@ -1,6 +1,7 @@
 import type { NextApiRequest,NextApiResponse } from "next";
 import { query } from "@/server/db";
 import { payFastConfig } from "@/server/payfast";
+import { syncInvoicePaymentToZoho } from "@/server/zoho";
 
 function html(target:string){
   const encoded=JSON.stringify(target).replace(/</g,"\\u003c");
@@ -42,13 +43,16 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
         WHERE id IN (SELECT order_id FROM paid) AND status='AWAITING_PAYMENT'`,[shopPayment]);
   }
   if(invoicePayment&&config.sandbox){
-    await query(`WITH paid AS (
+    const paid=await query<{id:string}>(`WITH paid AS (
           UPDATE invoice_payments SET status='COMPLETE',payment_method=COALESCE(payment_method,'SANDBOX_TEST'),
             amount_gross_cents=COALESCE(amount_gross_cents,amount_cents),amount_fee_cents=COALESCE(amount_fee_cents,0),
             amount_net_cents=COALESCE(amount_net_cents,amount_cents),paid_at=COALESCE(paid_at,now()),updated_at=now()
-          WHERE id=$1 AND status IN ('CREATED','PENDING') RETURNING invoice_id
-        ) UPDATE invoices SET status='PAID',paid_at=COALESCE(paid_at,now()),updated_at=now()
-          WHERE id IN (SELECT invoice_id FROM paid) AND status='DUE'`,[invoicePayment]);
+          WHERE id=$1 AND status IN ('CREATED','PENDING') RETURNING id,invoice_id
+        ), updated_invoice AS (
+          UPDATE invoices SET status='PAID',paid_at=COALESCE(paid_at,now()),updated_at=now()
+          WHERE id IN (SELECT invoice_id FROM paid) AND status='DUE'
+        ) SELECT id FROM paid`,[invoicePayment]);
+    for(const paymentRow of paid.rows) await syncInvoicePaymentToZoho(paymentRow.id);
   }
   const result=invoicePayment
     ? await query<{return_url:string|null}>("SELECT return_url FROM invoice_payments WHERE id=$1",[invoicePayment])

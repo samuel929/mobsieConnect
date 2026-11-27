@@ -1,0 +1,459 @@
+import { createHash } from "crypto";
+import { query } from "./db";
+
+type ZohoConfig = {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  organizationId: string;
+  accountsUrl: string;
+  apiBaseUrl: string;
+};
+
+type TokenCache = { value: string; expiresAt: number };
+
+declare global {
+  var __mobsieZohoToken: TokenCache | undefined;
+}
+
+function cleanUrl(value: string) {
+  return value.trim().replace(/\/$/, "");
+}
+
+export function zohoConfiguration() {
+  const values = {
+    clientId: process.env.ZOHO_CLIENT_ID?.trim(),
+    clientSecret: process.env.ZOHO_CLIENT_SECRET?.trim(),
+    refreshToken: process.env.ZOHO_REFRESH_TOKEN?.trim(),
+    organizationId: process.env.ZOHO_ORGANIZATION_ID?.trim(),
+  };
+  const missing = Object.entries(values)
+    .filter(([, value]) => !value)
+    .map(([key]) => key);
+  return {
+    enabled: process.env.ZOHO_ENABLED?.trim().toLowerCase() === "true",
+    configured: missing.length === 0,
+    missing,
+    organizationId: values.organizationId ?? null,
+  };
+}
+
+function getConfig(): ZohoConfig | null {
+  const state = zohoConfiguration();
+  if (!state.enabled || !state.configured) return null;
+  return {
+    clientId: process.env.ZOHO_CLIENT_ID!.trim(),
+    clientSecret: process.env.ZOHO_CLIENT_SECRET!.trim(),
+    refreshToken: process.env.ZOHO_REFRESH_TOKEN!.trim(),
+    organizationId: process.env.ZOHO_ORGANIZATION_ID!.trim(),
+    accountsUrl: cleanUrl(process.env.ZOHO_ACCOUNTS_URL ?? "https://accounts.zoho.com"),
+    apiBaseUrl: cleanUrl(process.env.ZOHO_API_BASE_URL ?? "https://www.zohoapis.com/invoice/v3")
+      .replace(/\/books\/v3$/i, "/invoice/v3"),
+  };
+}
+
+async function accessToken(config: ZohoConfig) {
+  const cached = global.__mobsieZohoToken;
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.value;
+  const body = new URLSearchParams({
+    refresh_token: config.refreshToken,
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
+    grant_type: "refresh_token",
+  });
+  const response = await fetch(`${config.accountsUrl}/oauth/v2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const data = await response.json() as { access_token?: string; expires_in?: number; error?: string };
+  if (!response.ok || !data.access_token) {
+    throw new Error(`Zoho OAuth failed: ${data.error ?? response.status}`);
+  }
+  global.__mobsieZohoToken = {
+    value: data.access_token,
+    expiresAt: Date.now() + Math.max(300, Number(data.expires_in ?? 3600)) * 1000,
+  };
+  return data.access_token;
+}
+
+export async function zohoRequest<T>(
+  config: ZohoConfig,
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+) {
+  const token = await accessToken(config);
+  const separator = path.includes("?") ? "&" : "?";
+  const response = await fetch(
+    `${config.apiBaseUrl}${path}${separator}organization_id=${encodeURIComponent(config.organizationId)}`,
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Zoho-oauthtoken ${token}`,
+        Accept: "application/json",
+        "X-com-zoho-invoice-organizationid": config.organizationId,
+        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    },
+  );
+  const data = await response.json().catch(() => ({})) as T & { code?: number; message?: string };
+  if (!response.ok || (typeof data.code === "number" && data.code !== 0)) {
+    throw new Error(`Zoho Invoice request failed (${response.status}): ${data.message ?? "Unknown error"}`);
+  }
+  return data;
+}
+
+function errorMessage(error: unknown) {
+  return (error instanceof Error ? error.message : "Zoho Invoice synchronization failed").slice(0, 1000);
+}
+
+const RESOURCES = {
+  CONTACT: { path: "/contacts", key: "contacts", id: "contact_id" },
+  ESTIMATE: { path: "/estimates", key: "estimates", id: "estimate_id" },
+  INVOICE: { path: "/invoices", key: "invoices", id: "invoice_id" },
+  PAYMENT: { path: "/customerpayments", key: "customerpayments", id: "payment_id" },
+  EXPENSE: { path: "/expenses", key: "expenses", id: "expense_id" },
+  ITEM: { path: "/items", key: "items", id: "item_id" },
+} as const;
+export type ZohoRecordType = keyof typeof RESOURCES;
+
+function resource(type: string) {
+  const value = RESOURCES[type.toUpperCase() as ZohoRecordType];
+  if (!value) throw new Error("Unsupported Zoho Invoice record type.");
+  return value;
+}
+
+async function listZohoRecords(config: ZohoConfig, type: ZohoRecordType) {
+  const definition = resource(type);
+  const records: Record<string, unknown>[] = [];
+  for (let page = 1; page <= 100; page += 1) {
+    const response = await zohoRequest<Record<string, unknown>>(config, `${definition.path}?page=${page}&per_page=200`);
+    const batch = Array.isArray(response[definition.key]) ? response[definition.key] as Record<string, unknown>[] : [];
+    records.push(...batch);
+    const context = response.page_context as { has_more_page?: boolean } | undefined;
+    if (!context?.has_more_page || batch.length === 0) break;
+  }
+  return records;
+}
+
+async function cacheRecords(tenantId: string, type: ZohoRecordType, records: Record<string, unknown>[]) {
+  const definition = resource(type);
+  for (const record of records) {
+    const id = String(record[definition.id] ?? "").trim();
+    if (!id) continue;
+    await query(
+      `INSERT INTO zoho_records(tenant_id,record_type,zoho_id,payload,zoho_modified_at,synced_at)
+       VALUES($1,$2,$3,$4::jsonb,$5,now())
+       ON CONFLICT(tenant_id,record_type,zoho_id) DO UPDATE SET payload=excluded.payload,
+         zoho_modified_at=excluded.zoho_modified_at,synced_at=now()`,
+      [tenantId, type, id, JSON.stringify(record), record.last_modified_time || record.updated_time || null],
+    );
+  }
+}
+
+export async function syncAllZohoData(tenantId: string) {
+  const config = getConfig();
+  if (!config) throw new Error("Zoho Invoice is not enabled or is missing credentials.");
+  await query(
+    `INSERT INTO zoho_sync_state(tenant_id,organization_id,status,last_attempt_at,updated_at)
+     VALUES($1,$2,'RUNNING',now(),now()) ON CONFLICT(tenant_id) DO UPDATE SET status='RUNNING',last_attempt_at=now(),last_error=NULL,updated_at=now()`,
+    [tenantId, config.organizationId],
+  );
+  const counts: Record<string, number> = {};
+  try {
+    for (const type of Object.keys(RESOURCES) as ZohoRecordType[]) {
+      const records = await listZohoRecords(config, type);
+      await cacheRecords(tenantId, type, records);
+      counts[type.toLowerCase()] = records.length;
+    }
+    await query(`UPDATE zoho_sync_state SET status='SYNCED',last_sync_at=now(),last_error=NULL,record_counts=$2::jsonb,updated_at=now() WHERE tenant_id=$1`, [tenantId, JSON.stringify(counts)]);
+    return counts;
+  } catch (error) {
+    await query(`UPDATE zoho_sync_state SET status='FAILED',last_error=$2,updated_at=now() WHERE tenant_id=$1`, [tenantId, errorMessage(error)]);
+    throw error;
+  }
+}
+
+export async function zohoSyncState(tenantId: string) {
+  const result = await query<Record<string, unknown>>(
+    `SELECT status,organization_id AS "organizationId",last_attempt_at::text AS "lastAttemptAt",
+       last_sync_at::text AS "lastSyncAt",last_error AS "lastError",record_counts AS counts
+     FROM zoho_sync_state WHERE tenant_id=$1`, [tenantId]);
+  return result.rows[0] ?? null;
+}
+
+export async function cachedZohoRecords(tenantId: string, type: ZohoRecordType) {
+  const result = await query<{ payload: Record<string, unknown> }>(
+    `SELECT payload FROM zoho_records WHERE tenant_id=$1 AND record_type=$2 ORDER BY zoho_modified_at DESC NULLS LAST,synced_at DESC`,
+    [tenantId, type]);
+  return result.rows.map(row => row.payload);
+}
+
+export async function manageZohoRecord(type: ZohoRecordType, options: { id?: string; method?: string; body?: unknown; action?: string }) {
+  const config = getConfig();
+  if (!config) throw new Error("Zoho Invoice is not enabled or is missing credentials.");
+  const definition = resource(type);
+  let path = options.id ? `${definition.path}/${encodeURIComponent(options.id)}` : definition.path;
+  if (options.action === "send") path += "/email";
+  if (options.action === "mark-sent") path += "/status/sent";
+  if (options.action === "accept") path += "/status/accepted";
+  if (type === "ESTIMATE" && options.action === "convert") {
+    path = `/invoices/fromestimates?estimate_ids=${encodeURIComponent(options.id ?? "")}`;
+  }
+  return zohoRequest<Record<string, unknown>>(config, path, { method: options.method, body: options.body });
+}
+
+export async function zohoInvoicePdf(invoiceId: string) {
+  const config = getConfig();
+  if (!config) throw new Error("Zoho Invoice is not enabled or is missing credentials.");
+  const token = await accessToken(config);
+  const response = await fetch(`${config.apiBaseUrl}/invoices/${encodeURIComponent(invoiceId)}?accept=pdf&organization_id=${encodeURIComponent(config.organizationId)}`, {
+    headers: { Authorization: `Zoho-oauthtoken ${token}`, "X-com-zoho-invoice-organizationid": config.organizationId, Accept: "application/pdf" },
+  });
+  if (!response.ok) throw new Error(`Zoho Invoice PDF request failed (${response.status}).`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+type InvoiceRecord = {
+  id: string;
+  tenantId: string;
+  zohoInvoiceId: string | null;
+  invoiceNumber: string;
+  description: string;
+  amountCents: number;
+  issuedOn: string;
+  dueOn: string;
+  parentId: string;
+  parentName: string;
+  parentEmail: string;
+  parentPhone: string | null;
+  zohoContactId: string | null;
+};
+
+async function invoiceRecord(invoiceId: string) {
+  const result = await query<InvoiceRecord>(
+    `SELECT invoice.id,invoice.tenant_id AS "tenantId",invoice.zoho_invoice_id AS "zohoInvoiceId",
+       invoice.invoice_number AS "invoiceNumber",invoice.description,invoice.amount_cents AS "amountCents",
+       invoice.issued_on::text AS "issuedOn",invoice.due_on::text AS "dueOn",
+       parent.id AS "parentId",parent.name AS "parentName",parent.email::text AS "parentEmail",
+       parent.phone AS "parentPhone",parent.zoho_contact_id AS "zohoContactId"
+     FROM invoices invoice JOIN parent_accounts parent ON parent.id=invoice.parent_account_id
+     WHERE invoice.id=$1 LIMIT 1`,
+    [invoiceId],
+  );
+  return result.rows[0] ?? null;
+}
+
+async function ensureContact(config: ZohoConfig, invoice: InvoiceRecord) {
+  if (invoice.zohoContactId) return invoice.zohoContactId;
+  const response = await zohoRequest<{ contact?: { contact_id?: string } }>(config, "/contacts", {
+    method: "POST",
+    body: {
+      contact_name: invoice.parentName,
+      contact_type: "customer",
+      contact_persons: [{
+        first_name: invoice.parentName,
+        email: invoice.parentEmail,
+        phone: invoice.parentPhone ?? undefined,
+        is_primary_contact: true,
+      }],
+      notes: `Mobsie parent account ${invoice.parentId}`,
+    },
+  });
+  const contactId = response.contact?.contact_id;
+  if (!contactId) throw new Error("Zoho Invoice did not return a contact ID.");
+  await query(
+    `UPDATE parent_accounts SET zoho_contact_id=COALESCE(zoho_contact_id,$2),updated_at=now()
+     WHERE id=$1`,
+    [invoice.parentId, contactId],
+  );
+  return contactId;
+}
+
+export async function syncInvoiceToZoho(invoiceId: string) {
+  const config = getConfig();
+  if (!config) {
+    await query(`UPDATE invoices SET zoho_sync_status='DISABLED',zoho_sync_error=NULL WHERE id=$1`, [invoiceId]);
+    return { synced: false, disabled: true };
+  }
+  try {
+    const invoice = await invoiceRecord(invoiceId);
+    if (!invoice) throw new Error("Local invoice was not found.");
+    if (invoice.zohoInvoiceId) {
+      await query(
+        `UPDATE invoices SET zoho_sync_status='SYNCED',zoho_sync_error=NULL,zoho_synced_at=COALESCE(zoho_synced_at,now()) WHERE id=$1`,
+        [invoiceId],
+      );
+      return { synced: true, zohoInvoiceId: invoice.zohoInvoiceId };
+    }
+    const customerId = await ensureContact(config, invoice);
+    const response = await zohoRequest<{ invoice?: { invoice_id?: string } }>(config, "/invoices", {
+      method: "POST",
+      body: {
+        customer_id: customerId,
+        invoice_number: invoice.invoiceNumber,
+        ignore_auto_number_generation: true,
+        date: invoice.issuedOn,
+        due_date: invoice.dueOn,
+        reference_number: invoice.invoiceNumber,
+        notes: `Created by Mobsie Connect. Local invoice ID: ${invoice.id}`,
+        line_items: [{
+          name: invoice.description,
+          description: invoice.description,
+          quantity: 1,
+          rate: invoice.amountCents / 100,
+        }],
+      },
+    });
+    const zohoInvoiceId = response.invoice?.invoice_id;
+    if (!zohoInvoiceId) throw new Error("Zoho Invoice did not return an invoice ID.");
+    await query(
+      `UPDATE invoices SET zoho_invoice_id=$2,zoho_sync_status='SYNCED',zoho_sync_error=NULL,zoho_synced_at=now()
+       WHERE id=$1`,
+      [invoiceId, zohoInvoiceId],
+    );
+    return { synced: true, zohoInvoiceId };
+  } catch (error) {
+    await query(
+      `UPDATE invoices SET zoho_sync_status='FAILED',zoho_sync_error=$2 WHERE id=$1`,
+      [invoiceId, errorMessage(error)],
+    );
+    return { synced: false, error: errorMessage(error) };
+  }
+}
+
+function zohoPaymentMode(value: string | null) {
+  const code = (value ?? "payfast").toLowerCase();
+  if (code === "eft") return "banktransfer";
+  if (["cc", "dc", "ap"].includes(code)) return "creditcard";
+  return "onlinepayment";
+}
+
+export async function syncInvoicePaymentToZoho(paymentId: string) {
+  const config = getConfig();
+  if (!config) {
+    await query(`UPDATE invoice_payments SET zoho_sync_status='DISABLED',zoho_sync_error=NULL WHERE id=$1`, [paymentId]);
+    return { synced: false, disabled: true };
+  }
+  try {
+    const paymentResult = await query<{
+      id: string; invoiceId: string; zohoPaymentId: string | null; reference: string;
+      amountCents: number; paidAt: string | null; paymentMethod: string | null;
+    }>(
+      `SELECT payment.id,payment.invoice_id AS "invoiceId",payment.zoho_payment_id AS "zohoPaymentId",
+         COALESCE(payment.pf_payment_id,payment.merchant_payment_id) AS reference,
+         COALESCE(payment.amount_gross_cents,payment.amount_cents) AS "amountCents",
+         payment.paid_at::text AS "paidAt",payment.payment_method AS "paymentMethod"
+       FROM invoice_payments payment WHERE payment.id=$1 AND payment.status='COMPLETE'`,
+      [paymentId],
+    );
+    const payment = paymentResult.rows[0];
+    if (!payment) throw new Error("A completed local payment was not found.");
+    if (payment.zohoPaymentId) return { synced: true, zohoPaymentId: payment.zohoPaymentId };
+    let invoice = await invoiceRecord(payment.invoiceId);
+    if (!invoice) throw new Error("Local invoice was not found.");
+    if (!invoice.zohoInvoiceId) {
+      const invoiceSync = await syncInvoiceToZoho(invoice.id);
+      if (!invoiceSync.synced) throw new Error(invoiceSync.error ?? "Invoice must synchronize before its payment.");
+      invoice = await invoiceRecord(payment.invoiceId);
+    }
+    if (!invoice?.zohoInvoiceId) throw new Error("Zoho invoice ID is unavailable.");
+    const customerId = await ensureContact(config, invoice);
+    const response = await zohoRequest<{ payment?: { payment_id?: string } }>(config, "/customerpayments", {
+      method: "POST",
+      body: {
+        customer_id: customerId,
+        payment_mode: zohoPaymentMode(payment.paymentMethod),
+        amount: payment.amountCents / 100,
+        date: (payment.paidAt ?? new Date().toISOString()).slice(0, 10),
+        reference_number: payment.reference,
+        description: `PayFast payment for ${invoice.invoiceNumber}`,
+        invoices: [{ invoice_id: invoice.zohoInvoiceId, amount_applied: payment.amountCents / 100 }],
+      },
+    });
+    const zohoPaymentId = response.payment?.payment_id;
+    if (!zohoPaymentId) throw new Error("Zoho Invoice did not return a customer payment ID.");
+    await query(
+      `UPDATE invoice_payments SET zoho_payment_id=$2,zoho_sync_status='SYNCED',zoho_sync_error=NULL,zoho_synced_at=now()
+       WHERE id=$1`,
+      [paymentId, zohoPaymentId],
+    );
+    return { synced: true, zohoPaymentId };
+  } catch (error) {
+    await query(
+      `UPDATE invoice_payments SET zoho_sync_status='FAILED',zoho_sync_error=$2 WHERE id=$1`,
+      [paymentId, errorMessage(error)],
+    );
+    return { synced: false, error: errorMessage(error) };
+  }
+}
+
+export function webhookEventKey(payload: unknown) {
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
+export async function reconcileZohoInvoice(payload: Record<string, unknown>) {
+  const invoice = (payload.invoice && typeof payload.invoice === "object" ? payload.invoice : payload) as Record<string, unknown>;
+  const zohoInvoiceId = String(invoice.invoice_id ?? invoice.invoiceId ?? "").trim();
+  if (!zohoInvoiceId) return { matched: false };
+  const status = String(invoice.status ?? "").toLowerCase();
+  const nextStatus = status === "paid" ? "PAID" : ["void", "cancelled"].includes(status) ? "CANCELLED" : null;
+  const result = await query(
+    `UPDATE invoices SET
+       status=COALESCE($2,status),
+       paid_at=CASE WHEN $2='PAID' THEN COALESCE(paid_at,now()) ELSE paid_at END,
+       zoho_sync_status='SYNCED',zoho_sync_error=NULL,zoho_synced_at=now(),updated_at=now()
+     WHERE zoho_invoice_id=$1 RETURNING id`,
+    [zohoInvoiceId, nextStatus],
+  );
+  return { matched: result.rowCount === 1 };
+}
+
+export async function verifyZohoConnection() {
+  const config = getConfig();
+  const state = zohoConfiguration();
+  if (!config) return { ...state, connected: false };
+  try {
+    const response = await zohoRequest<{ organizations?: Array<{ organization_id?: string; name?: string; currency_code?: string }> }>(config, "/organizations");
+    const organization = response.organizations?.find(item => String(item.organization_id) === config.organizationId) ?? null;
+    return {
+      ...state,
+      connected: Boolean(organization?.organization_id),
+      organization,
+    };
+  } catch (error) {
+    return { ...state, connected: false, error: errorMessage(error) };
+  }
+}
+
+export async function retryPendingZohoSync(tenantId: string) {
+  const invoices = await query<{id:string}>(
+    `SELECT id FROM invoices
+     WHERE tenant_id=$1 AND zoho_sync_status IN ('PENDING','FAILED','DISABLED')
+     ORDER BY created_at ASC LIMIT 50`,
+    [tenantId],
+  );
+  let invoicesSynced = 0;
+  for (const invoice of invoices.rows) {
+    if ((await syncInvoiceToZoho(invoice.id)).synced) invoicesSynced += 1;
+  }
+  const payments = await query<{id:string}>(
+    `SELECT payment.id FROM invoice_payments payment
+     JOIN invoices invoice ON invoice.id=payment.invoice_id
+     WHERE invoice.tenant_id=$1 AND payment.status='COMPLETE'
+       AND payment.zoho_sync_status IN ('PENDING','FAILED','DISABLED')
+     ORDER BY payment.created_at ASC LIMIT 50`,
+    [tenantId],
+  );
+  let paymentsSynced = 0;
+  for (const payment of payments.rows) {
+    if ((await syncInvoicePaymentToZoho(payment.id)).synced) paymentsSynced += 1;
+  }
+  return {
+    invoicesFound: invoices.rowCount,
+    invoicesSynced,
+    paymentsFound: payments.rowCount,
+    paymentsSynced,
+  };
+}

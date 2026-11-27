@@ -1082,6 +1082,7 @@ function formatDocumentSize(bytes) {
   const aState={tab:'All',socialConsent:'all'};
   function renderApplications(){
     const stats=DB.applicationStats||{};
+    const hasLiveStats=stats.source==='database'&&Boolean(stats.generatedAt)&&Boolean(stats.totals);
     const totals=stats.totals||{};
     const total=Number(totals.applications||0);
     const stages=[
@@ -1145,9 +1146,11 @@ function formatDocumentSize(bytes) {
     tabs.slice(1).forEach(t=>counts[t]=DB.applications.filter(a=>a.status===(t==='Waiting List'?'Waitlisted':t)).length);
     return `
       ${UI.pageHead('Applications','Every admission application across your campuses, from first click to enrolment.',
-        `<button class="btn btn-ghost">${MCIcon('download')} Export</button>
+        `<button class="btn btn-ghost" id="refreshApplicationStats">${MCIcon('refresh')} Refresh live figures</button>
+         <button class="btn btn-ghost">${MCIcon('download')} Export</button>
          <button class="btn btn-primary" id="newApp">${MCIcon('plus')} New Application</button>`)}
-      <div class="grid" style="grid-template-columns:1.3fr 1fr 1fr;margin-bottom:20px" id="admTop">
+      ${hasLiveStats?`<div class="small muted" style="display:flex;align-items:center;gap:7px;margin:-10px 0 14px">${UI.badge('Live database','green')} Updated ${esc(new Date(stats.generatedAt).toLocaleString('en-ZA'))}</div>`:`<div class="notice error" style="margin-bottom:16px"><b>Live admissions figures are unavailable.</b> Refresh to reconnect to the database. No placeholder figures are being shown.</div>`}
+      ${hasLiveStats?`<div class="grid" style="grid-template-columns:1.3fr 1fr 1fr;margin-bottom:20px" id="admTop">
         ${UI.card('Admissions funnel',Charts.funnel({stages}),{sub:'This month · conversion from application to enrolment'})}
         ${UI.card('This month',`
           <div class="grid cards-2" style="gap:10px">
@@ -1162,12 +1165,12 @@ function formatDocumentSize(bytes) {
           <span class="r-txt"><div class="r-nm">${esc(b.branchName)}</div><div class="r-sub">${esc(b.city)}</div></span>
           <span class="meter orange" style="flex:1"><i style="width:${Math.round(Number(b.applications||0)/maxCampus*100)}%"></i></span>
           <span class="r-val">${Number(b.applications||0)}</span></div>`).join('')}</div>`,{sub:'Applications this month'})}
-      </div>
+      </div>`:''}
       <div class="card">
         <div class="card-body" style="padding-bottom:0">
           <div class="tabs" style="margin-bottom:0">${tabs.map(t=>`<button class="${aState.tab===t?'on':''}" data-tab="${t}">${t}<span class="cnt">${counts[t]}</span></button>`).join('')}</div>
           ${isDeregistrations?'':`<div class="toolbar" style="margin:14px 0 0;display:flex;gap:10px;flex-wrap:wrap">
-            <select id="applicationSocialConsent" aria-label="Filter by social media consent">
+            <select class="modern-filter-select" id="applicationSocialConsent" aria-label="Filter applications by social media consent">
               <option value="all" ${aState.socialConsent==='all'?'selected':''}>All social media consent</option>
               <option value="no" ${aState.socialConsent==='no'?'selected':''}>No social media consent</option>
               <option value="yes" ${aState.socialConsent==='yes'?'selected':''}>Consent granted</option>
@@ -1183,6 +1186,20 @@ function formatDocumentSize(bytes) {
   Pages.applications={
     render:renderApplications,
     mount(root){
+      root.querySelector('#refreshApplicationStats')?.addEventListener('click',async event=>{
+        const button=event.currentTarget;
+        button.disabled=true;
+        try{
+          const period=new Date().toISOString().slice(0,7);
+          const response=await MobsieApi.request(`/api/applications/stats?period=${encodeURIComponent(period)}&refresh=${Date.now()}`);
+          DB.applicationStats=response.data;
+          UI.toast('Admissions figures refreshed from the database');
+          App.refresh();
+        }catch(error){
+          button.disabled=false;
+          UI.toast(error.message||'Could not refresh admissions figures','alert');
+        }
+      });
       root.querySelector('#applicationSocialConsent')?.addEventListener('change',event=>{aState.socialConsent=event.target.value;App.refresh();});
       root.querySelector('#exportApplicationConsent')?.addEventListener('click',()=>{
         const rows=App.scoped(DB.applications||[]).filter(row=>aState.socialConsent==='all'||(aState.socialConsent==='no'&&row.photoConsent===false)||(aState.socialConsent==='yes'&&row.photoConsent===true)||(aState.socialConsent==='unknown'&&row.photoConsent===null));

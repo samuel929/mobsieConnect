@@ -5,6 +5,7 @@ import { query } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { requireDashboardPermission } from "@/server/auth";
 import { createAndSendNotification } from "@/server/expoPush";
+import { syncInvoiceToZoho } from "@/server/zoho";
 
 const createSchema=z.object({
   parentAccountId:z.string().uuid(),
@@ -17,7 +18,9 @@ const invoiceSelect=`SELECT i.id,i.invoice_number AS "invoiceNumber",i.parent_ac
   p.name AS "parentName",p.email::text AS "parentEmail",i.branch_id AS "branchId",b.name AS "branchName",
   i.description,i.amount_cents AS "amountCents",i.issued_on::text AS "issuedOn",i.due_on::text AS "dueOn",
   CASE WHEN i.status='DUE' AND i.due_on<current_date THEN 'OVERDUE' ELSE i.status END AS status,
-  i.paid_at::text AS "paidAt",i.created_at::text AS "createdAt"
+  i.paid_at::text AS "paidAt",i.created_at::text AS "createdAt",
+  i.zoho_invoice_id AS "zohoInvoiceId",i.zoho_sync_status AS "zohoSyncStatus",
+  i.zoho_sync_error AS "zohoSyncError",i.zoho_synced_at::text AS "zohoSyncedAt"
   FROM invoices i JOIN parent_accounts p ON p.id=i.parent_account_id LEFT JOIN branches b ON b.id=i.branch_id`;
 
 export default apiHandler<Record<string,unknown>[]>({methods:["GET","POST"],roles:["PRINCIPAL"]},async(req,res,{user})=>{
@@ -39,6 +42,7 @@ export default apiHandler<Record<string,unknown>[]>({methods:["GET","POST"],role
        VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [user!.tenantId,input.parentAccountId,parent.rows[0].branchId,invoiceNumber,input.description,Math.round(input.amount*100),input.dueOn,user!.id],
     );
+    await syncInvoiceToZoho(String(saved.rows[0].id));
     await createAndSendNotification({tenantId:user!.tenantId,parentAccountId:input.parentAccountId,branchId:parent.rows[0].branchId,
       title:"A new invoice has been sent to your app",body:`Invoice ${invoiceNumber}: ${input.description} — R ${input.amount.toFixed(2)}`,
       sourceType:"INVOICE",sourceId:String(saved.rows[0].id),data:{screen:"Invoices",invoiceId:saved.rows[0].id}});

@@ -330,6 +330,16 @@ h1,h2,h3,h4{color:var(--ink-900);font-weight:700;line-height:1.25}
 }
 .select:hover{border-color:var(--ink-300)}
 .select svg{width:14px;height:14px;color:var(--ink-400)}
+.modern-filter-select{
+  width:auto;min-width:230px;height:42px;box-sizing:border-box;padding:0 44px 0 14px;
+  appearance:none;border:1px solid #dbe3ee;border-radius:12px;background-color:#fff;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364778f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center;color:var(--ink-700);
+  font-family:inherit;font-size:13.5px;font-weight:600;line-height:1.2;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.03);
+  transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease;
+}
+.modern-filter-select:hover{border-color:#bdcad9;background-color:#fcfdff}
+.modern-filter-select:focus{outline:none;border-color:var(--orange-400);box-shadow:0 0 0 4px var(--orange-100);background-color:#fff}
 
 /* ---------- Tables ---------- */
 .table-wrap{overflow-x:auto;border-radius:0 0 var(--r-lg) var(--r-lg)}

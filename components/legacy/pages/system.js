@@ -510,14 +510,13 @@ window.Pages=window.Pages||{};
           <div class="toggle-row"><span class="t-txt"><span class="t-nm">Quiet hours</span><span class="t-sub">No parent push between 20:00 – 06:00</span></span><button class="toggle on" data-tg></button></div>`),
         // Integrations
         UI.card('Integrations',`
-          ${[['Mobsie Pay','Payments & payouts','green','Connected'],
-             ['Xero','Accounting sync','blue','Connected'],
-             ['WhatsApp Business','Parent messaging','green','Connected'],
-             ['Google Workspace','Staff SSO','purple','Connected'],
-             ['PowerBI','Data export','amber','Available']].map(i=>`
-            <div class="toggle-row"><span class="f-ic t-${i[2]}" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center">${MCIcon('zap')}</span>
-              <span class="t-txt"><span class="t-nm">${i[0]}</span><span class="t-sub">${i[1]}</span></span>
-              ${i[3]==='Connected'?UI.badge('Connected','green'):`<button class="btn btn-soft btn-sm">Connect</button>`}</div>`).join('')}`),
+          <div class="toggle-row" id="zohoIntegration">
+            <span class="f-ic t-orange" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center">${MCIcon('invoices')}</span>
+            <span class="t-txt"><span class="t-nm">Zoho Invoice</span><span class="t-sub" id="zohoStatusText">Checking secure server connection…</span></span>
+            <span id="zohoStatusBadge">${UI.badge('Checking','amber')}</span>
+            <button class="btn btn-primary btn-sm" id="zohoSync" disabled>${MCIcon('refresh')} Sync Now</button>
+          </div>
+          <div class="small muted" id="zohoCounts" style="padding:10px 4px 0">Zoho Invoice is the source of truth for clients, quotations, invoices, payments, expenses and services.</div>`),
         // Security
         UI.card('Security',`
           <div class="toggle-row"><span class="t-txt"><span class="t-nm">Enforce 2FA for admins</span><span class="t-sub">TOTP or SMS fallback</span></span><button class="toggle on" data-tg></button></div>
@@ -580,6 +579,23 @@ window.Pages=window.Pages||{};
           r.querySelector('[data-s]').addEventListener('click',()=>{close();DB.reset();});
         }
       }));
+      const zohoSync=root.querySelector('#zohoSync');
+      const loadZoho=async()=>{
+        const statusText=root.querySelector('#zohoStatusText');
+        const badge=root.querySelector('#zohoStatusBadge');
+        const counts=root.querySelector('#zohoCounts');
+        if(!statusText||!badge||!zohoSync)return;
+        try{
+          const response=await MobsieApi.request('/api/integrations/zoho/status');
+          const data=response.data||{};const connection=data.connection||{};const state=data.state||{};
+          const connected=Boolean(connection.connected);
+          badge.innerHTML=UI.badge(connected?'Connected':'Action required',connected?'green':'red');
+          statusText.textContent=connected?`Connected to ${connection.organization?.name||'Zoho Invoice'} · Last sync ${state.lastSyncAt?new Date(state.lastSyncAt).toLocaleString('en-ZA'):'not run yet'}`:(connection.error||'Credentials are incomplete or the refresh token lacks Zoho Invoice scopes.');
+          counts.textContent=state.counts?Object.entries(state.counts).map(([key,value])=>`${key}: ${value}`).join(' · '):'No financial records have been imported yet.';
+          zohoSync.disabled=!connected;
+        }catch(error){badge.innerHTML=UI.badge('Unavailable','red');statusText.textContent=error.message||'Could not check Zoho Invoice.';zohoSync.disabled=true;}
+      };
+      if(zohoSync){zohoSync.addEventListener('click',async()=>{zohoSync.disabled=true;zohoSync.textContent='Syncing…';try{await MobsieApi.mutate('/api/integrations/zoho/status',{method:'POST'});UI.toast('Zoho Invoice synchronisation completed');}catch(error){UI.toast(error.message||'Zoho sync failed','alert');}finally{zohoSync.innerHTML=MCIcon('refresh')+' Sync Now';await loadZoho();}});loadZoho();}
     }
   };
 })();

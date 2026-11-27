@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { query } from "@/server/db";
 import { payFastConfig, payFastSignature, type PayFastFields } from "@/server/payfast";
+import { syncInvoicePaymentToZoho } from "@/server/zoho";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") { res.status(405).end(); return; }
@@ -72,6 +73,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (isInvoice && row.invoiceId && status === "COMPLETE") {
     await query(`UPDATE invoices SET status='PAID',paid_at=COALESCE(paid_at,now()),updated_at=now()
                  WHERE id=$1 AND status='DUE'`, [row.invoiceId]);
+    await syncInvoicePaymentToZoho(row.id);
   }
   res.status(200).send("OK");
 }

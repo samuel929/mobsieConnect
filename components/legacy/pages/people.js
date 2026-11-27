@@ -152,7 +152,7 @@ window.Pages=window.Pages||{};
           <div class="card-head"><div><h3>Learner directory</h3><div class="sub">Click a learner to open their full profile</div></div>
             <span class="spacer"></span>
             <div class="toolbar" style="margin:0;display:flex;gap:10px;flex-wrap:wrap"><div class="input-wrap" style="min-width:220px">${MCIcon('search')}<input id="lQ" placeholder="Search learners…"></div>
-              <select id="learnerSocialConsent" aria-label="Filter by social media consent"><option value="all" ${learnerState.socialConsent==='all'?'selected':''}>All social media consent</option><option value="no" ${learnerState.socialConsent==='no'?'selected':''}>No social media consent</option><option value="yes" ${learnerState.socialConsent==='yes'?'selected':''}>Consent granted</option><option value="unknown" ${learnerState.socialConsent==='unknown'?'selected':''}>Not recorded</option></select>
+              <select class="modern-filter-select" id="learnerSocialConsent" aria-label="Filter learners by social media consent"><option value="all" ${learnerState.socialConsent==='all'?'selected':''}>All social media consent</option><option value="no" ${learnerState.socialConsent==='no'?'selected':''}>No social media consent</option><option value="yes" ${learnerState.socialConsent==='yes'?'selected':''}>Consent granted</option><option value="unknown" ${learnerState.socialConsent==='unknown'?'selected':''}>Not recorded</option></select>
               <button class="btn btn-ghost btn-sm" id="exportLearnerConsent">${MCIcon('download')} Export current list</button>
             </div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div>
