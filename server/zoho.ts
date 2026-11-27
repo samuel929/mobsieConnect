@@ -152,6 +152,151 @@ async function cacheRecords(tenantId: string, type: ZohoRecordType, records: Rec
   }
 }
 
+type LocalParent = {
+  id: string;
+  name: string;
+  email: string;
+  zohoContactId: string | null;
+  branchId: string | null;
+};
+
+function textValue(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function contactEmail(contact: Record<string, unknown> | undefined) {
+  if (!contact) return "";
+  const direct = textValue(contact.email);
+  if (direct) return direct.toLowerCase();
+  const persons = Array.isArray(contact.contact_persons)
+    ? contact.contact_persons as Record<string, unknown>[]
+    : [];
+  const primary = persons.find(person => Boolean(person.is_primary_contact)) ?? persons[0];
+  return textValue(primary?.email).toLowerCase();
+}
+
+function invoiceDescription(invoice: Record<string, unknown>) {
+  const subject = textValue(invoice.subject);
+  if (subject) return subject;
+  const items = Array.isArray(invoice.line_items)
+    ? invoice.line_items as Record<string, unknown>[]
+    : [];
+  const firstItem = items[0];
+  return textValue(firstItem?.description)
+    || textValue(firstItem?.name)
+    || textValue(invoice.reference_number)
+    || textValue(invoice.invoice_number)
+    || "Zoho invoice";
+}
+
+function localInvoiceStatus(value: unknown) {
+  const status = textValue(value).toLowerCase();
+  if (status === "paid") return "PAID";
+  if (["void", "cancelled", "canceled"].includes(status)) return "CANCELLED";
+  return "DUE";
+}
+
+async function importZohoInvoices(
+  tenantId: string,
+  invoices: Record<string, unknown>[],
+  contacts: Record<string, unknown>[],
+) {
+  const parentResult = await query<LocalParent>(
+    `SELECT id,name,email::text AS email,zoho_contact_id AS "zohoContactId",
+       preferred_branch_id AS "branchId"
+     FROM parent_accounts WHERE tenant_id=$1`,
+    [tenantId],
+  );
+  const parents = parentResult.rows;
+  const contactsById = new Map(contacts.map(contact => [textValue(contact.contact_id), contact]));
+  let linked = 0;
+  let unmatched = 0;
+
+  for (const invoice of invoices) {
+    const zohoInvoiceId = textValue(invoice.invoice_id);
+    const invoiceNumber = textValue(invoice.invoice_number);
+    const zohoContactId = textValue(invoice.customer_id);
+    if (!zohoInvoiceId || !invoiceNumber || !zohoContactId) {
+      unmatched += 1;
+      continue;
+    }
+
+    const contact = contactsById.get(zohoContactId);
+    const email = (textValue(invoice.email) || contactEmail(contact)).toLowerCase();
+    const customerName = textValue(invoice.customer_name).toLowerCase();
+    let parent = parents.find(item => item.zohoContactId === zohoContactId);
+    if (!parent && email) parent = parents.find(item => item.email.toLowerCase() === email);
+    if (!parent && customerName) {
+      const nameMatches = parents.filter(item => item.name.trim().toLowerCase() === customerName);
+      if (nameMatches.length === 1) parent = nameMatches[0];
+    }
+    if (!parent) {
+      unmatched += 1;
+      continue;
+    }
+
+    if (!parent.zohoContactId) {
+      await query(
+        `UPDATE parent_accounts SET zoho_contact_id=$2,updated_at=now()
+         WHERE id=$1 AND zoho_contact_id IS NULL`,
+        [parent.id, zohoContactId],
+      );
+      parent.zohoContactId = zohoContactId;
+    }
+
+    const total = Number(invoice.total ?? invoice.balance ?? 0);
+    const amountCents = Math.max(1, Math.round((Number.isFinite(total) ? total : 0) * 100));
+    const issuedOn = textValue(invoice.date) || new Date().toISOString().slice(0, 10);
+    const dueOn = textValue(invoice.due_date) || issuedOn;
+    const status = localInvoiceStatus(invoice.status);
+    const paidAt = status === "PAID"
+      ? textValue(invoice.last_payment_date) || textValue(invoice.updated_time) || issuedOn
+      : null;
+    const description = invoiceDescription(invoice);
+
+    const existing = await query<{ id: string }>(
+      `SELECT id FROM invoices WHERE tenant_id=$1 AND zoho_invoice_id=$2 LIMIT 1`,
+      [tenantId, zohoInvoiceId],
+    );
+    if (existing.rows[0]) {
+      await query(
+        `UPDATE invoices SET parent_account_id=$2,branch_id=$3,invoice_number=$4,
+           description=$5,amount_cents=$6,issued_on=$7,due_on=$8,status=$9,
+           paid_at=$10,zoho_sync_status='SYNCED',zoho_sync_error=NULL,
+           zoho_synced_at=now(),updated_at=now()
+         WHERE id=$1`,
+        [existing.rows[0].id, parent.id, parent.branchId, invoiceNumber, description,
+          amountCents, issuedOn, dueOn, status, paidAt],
+      );
+    } else {
+      await query(
+        `INSERT INTO invoices(
+           tenant_id,parent_account_id,branch_id,invoice_number,description,
+           amount_cents,issued_on,due_on,status,paid_at,zoho_invoice_id,
+           zoho_sync_status,zoho_synced_at
+         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'SYNCED',now())
+         ON CONFLICT(tenant_id,invoice_number) DO UPDATE SET
+           parent_account_id=excluded.parent_account_id,
+           branch_id=excluded.branch_id,
+           description=excluded.description,
+           amount_cents=excluded.amount_cents,
+           issued_on=excluded.issued_on,
+           due_on=excluded.due_on,
+           status=excluded.status,
+           paid_at=excluded.paid_at,
+           zoho_invoice_id=excluded.zoho_invoice_id,
+           zoho_sync_status='SYNCED',zoho_sync_error=NULL,
+           zoho_synced_at=now(),updated_at=now()`,
+        [tenantId, parent.id, parent.branchId, invoiceNumber, description, amountCents,
+          issuedOn, dueOn, status, paidAt, zohoInvoiceId],
+      );
+    }
+    linked += 1;
+  }
+
+  return { linked, unmatched };
+}
+
 export async function syncAllZohoData(tenantId: string) {
   const config = getConfig();
   if (!config) throw new Error("Zoho Invoice is not enabled or is missing credentials.");
@@ -162,11 +307,20 @@ export async function syncAllZohoData(tenantId: string) {
   );
   const counts: Record<string, number> = {};
   try {
+    const recordsByType = new Map<ZohoRecordType, Record<string, unknown>[]>();
     for (const type of Object.keys(RESOURCES) as ZohoRecordType[]) {
       const records = await listZohoRecords(config, type);
+      recordsByType.set(type, records);
       await cacheRecords(tenantId, type, records);
       counts[type.toLowerCase()] = records.length;
     }
+    const imported = await importZohoInvoices(
+      tenantId,
+      recordsByType.get("INVOICE") ?? [],
+      recordsByType.get("CONTACT") ?? [],
+    );
+    counts.invoicesLinked = imported.linked;
+    counts.invoicesUnmatched = imported.unmatched;
     await query(`UPDATE zoho_sync_state SET status='SYNCED',last_sync_at=now(),last_error=NULL,record_counts=$2::jsonb,updated_at=now() WHERE tenant_id=$1`, [tenantId, JSON.stringify(counts)]);
     return counts;
   } catch (error) {
