@@ -1,5 +1,6 @@
 import { query } from "./db";
 import { sendExpoPush } from "./expoPush";
+import { acquireCacheLock } from "./cache";
 
 type ScheduledNotification = {
   id: string;
@@ -45,4 +46,11 @@ export async function processDueScheduledNotifications(tenantId?: string) {
     }
   }
   return { processed: due.rows.length, sent, failed };
+}
+
+/** Prevent every mobile feed request from repeating the same scheduler query. */
+export async function processDueScheduledNotificationsThrottled(tenantId: string) {
+  const acquired = await acquireCacheLock(`scheduled-notifications:${tenantId}`, 45);
+  if (!acquired) return { processed: 0, sent: 0, failed: 0, skipped: true };
+  return { ...(await processDueScheduledNotifications(tenantId)), skipped: false };
 }

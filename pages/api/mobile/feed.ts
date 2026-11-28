@@ -3,7 +3,8 @@ import { query } from "@/server/db";
 import { getParent } from "@/server/parentAuth";
 import { getParentDailyActivities } from "@/server/dailyActivities";
 import { getParentEvents } from "@/server/parentScope";
-import { processDueScheduledNotifications } from "@/server/scheduledNotifications";
+import { processDueScheduledNotificationsThrottled } from "@/server/scheduledNotifications";
+import { cached } from "@/server/cache";
 
 type ControlCentreStateRow = { state: Record<string, unknown> };
 
@@ -20,8 +21,9 @@ export default apiHandler<Record<string, unknown>>(
     // Vercel Hobby only allows a daily cron. Mobile feed traffic acts as a
     // secure, tenant-scoped wake-up so due pushes are still delivered promptly
     // to every registered device without exposing the cron endpoint.
-    await processDueScheduledNotifications(parent.tenantId).catch(() => undefined);
-    const [
+    await processDueScheduledNotificationsThrottled(parent.tenantId).catch(() => undefined);
+    const data = await cached(`mobile-feed:${parent.tenantId}:${parent.id}`, 5, async () => {
+      const [
       students,
       applications,
       academics,
@@ -33,7 +35,7 @@ export default apiHandler<Record<string, unknown>>(
       messages,
       controlCentre,
       newsletters,
-    ] = await Promise.all([
+      ] = await Promise.all([
       query(`SELECT s.id,s.name,s.date_of_birth::text AS "dateOfBirth",s.grade,s.class_name AS "className",s.attendance_rate::float AS "attendanceRate",s.enrollment_status AS "enrollmentStatus",s.branch_id AS "branchId",b.name AS "branchName"
              FROM students s JOIN branches b ON b.id=s.branch_id
              WHERE s.tenant_id=$1
@@ -147,16 +149,18 @@ export default apiHandler<Record<string, unknown>>(
                 )
               ORDER BY n.published_at DESC LIMIT 100`,[parent.tenantId,parent.id]),
     ]);
-    const state = controlCentre.rows[0]?.state;
-    res.status(200).json({ ok: true, data: {
-      applications: applications.rows, students: students.rows, events,
-      notifications: notifications.rows, forms: forms.rows, dailyActivities,
-      academics: academics.rows,
-      attendance: attendance.rows,
-      messages: messages.rows,
-      homework: listFromState(state, "homeworkList"),
-      newsletters: newsletters.rows,
-      gallery: listFromState(state, "albums"),
-    } });
+      const state = controlCentre.rows[0]?.state;
+      return {
+        applications: applications.rows, students: students.rows, events,
+        notifications: notifications.rows, forms: forms.rows, dailyActivities,
+        academics: academics.rows,
+        attendance: attendance.rows,
+        messages: messages.rows,
+        homework: listFromState(state, "homeworkList"),
+        newsletters: newsletters.rows,
+        gallery: listFromState(state, "albums"),
+      };
+    });
+    res.status(200).json({ ok: true, data });
   },
 );

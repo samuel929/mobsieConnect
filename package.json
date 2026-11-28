@@ -9,6 +9,7 @@
     "start": "NODE_ENV=production tsx scripts/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "perf:test": "node --experimental-strip-types scripts/load-test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts"
   },

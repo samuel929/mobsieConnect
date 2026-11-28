@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiHandler, one } from "@/server/api";
 import { requireDashboardPermission } from "@/server/auth";
 import { query } from "@/server/db";
+import { cached } from "@/server/cache";
 
 const schema = z.object({
   period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
@@ -37,7 +38,8 @@ export default apiHandler<unknown>(
     const period = input.period ?? new Date().toISOString().slice(0, 7);
     const params = [user!.tenantId, `${period}-01`];
 
-    const [totalsResult, campusResult, decisionResult] = await Promise.all([
+    const data = await cached(`applications-stats:${user!.tenantId}:${period}`, 30, async () => {
+      const [totalsResult, campusResult, decisionResult] = await Promise.all([
       query<TotalsRow>(
         `WITH bounds AS (
            SELECT $2::date AS starts_at, ($2::date + interval '1 month') AS ends_at
@@ -123,11 +125,9 @@ export default apiHandler<unknown>(
            (SELECT ROUND(average_days::numeric,1)::float8 FROM campus ORDER BY average_days,branch_name LIMIT 1) AS "fastestCampusDays"`,
         params,
       ),
-    ]);
+      ]);
 
-    res.status(200).json({
-      ok: true,
-      data: {
+      return {
         period,
         generatedAt: new Date().toISOString(),
         source: "database",
@@ -139,7 +139,8 @@ export default apiHandler<unknown>(
         decisions: decisionResult.rows[0] ?? {
           averageDecisionDays: null, fastestCampus: null, fastestCampusDays: null,
         },
-      },
+      };
     });
+    res.status(200).json({ ok: true, data });
   },
 );
