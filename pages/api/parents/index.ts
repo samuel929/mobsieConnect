@@ -76,7 +76,7 @@ export default apiHandler<ParentRow[]>(
        ) parent_classes ON true
        LEFT JOIN branches b ON b.id=COALESCE(student_branch.branch_id,application_branch.branch_id,p.preferred_branch_id)
        WHERE p.tenant_id=$1
-         AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.email::text ILIKE '%'||$2||'%')
+         AND ($2='' OR lower(p.name) LIKE '%'||lower($2)||'%' OR lower(p.email::text) LIKE '%'||lower($2)||'%')
          AND ($3::uuid IS NULL OR COALESCE(student_branch.branch_id,application_branch.branch_id,p.preferred_branch_id)=$3)
          AND ($4::text[] IS NULL OR EXISTS (
            SELECT 1 FROM students scoped_student

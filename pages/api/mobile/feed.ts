@@ -35,11 +35,19 @@ export default apiHandler<Record<string, unknown>>(
       newsletters,
     ] = await Promise.all([
       query(`SELECT s.id,s.name,s.date_of_birth::text AS "dateOfBirth",s.grade,s.class_name AS "className",s.attendance_rate::float AS "attendanceRate",s.enrollment_status AS "enrollmentStatus",s.branch_id AS "branchId",b.name AS "branchName"
-             FROM students s JOIN branches b ON b.id=s.branch_id LEFT JOIN applications a ON a.id=s.application_id
+             FROM students s JOIN branches b ON b.id=s.branch_id
              WHERE s.tenant_id=$1
                AND (
                  s.parent_account_id=$2
-                 OR a.parent_account_id=$2
+                 OR (
+                   s.parent_account_id IS NULL
+                   AND EXISTS (
+                     SELECT 1 FROM applications a
+                      WHERE a.id=s.application_id
+                        AND a.tenant_id=s.tenant_id
+                        AND a.parent_account_id=$2
+                   )
+                 )
                )
              ORDER BY s.created_at DESC`, [parent.tenantId,parent.id]),
       query(`SELECT a.id,a.reference,a.child_name AS "childName",a.current_grade AS "currentGrade",a.status,ap.branch_id AS "branchId",b.name AS "branchName",ap.preferred_start_date::text AS "preferredStartDate"
@@ -51,21 +59,35 @@ export default apiHandler<Record<string, unknown>>(
                     ar.score::float AS score,ar.grade,ar.teacher_comment AS "teacherComment"
                FROM academic_records ar
                JOIN students s ON s.id=ar.student_id
-               LEFT JOIN applications a ON a.id=s.application_id
               WHERE ar.tenant_id=$1
                 AND (
                   s.parent_account_id=$2
-                  OR a.parent_account_id=$2
+                  OR (
+                    s.parent_account_id IS NULL
+                    AND EXISTS (
+                      SELECT 1 FROM applications a
+                       WHERE a.id=s.application_id
+                         AND a.tenant_id=s.tenant_id
+                         AND a.parent_account_id=$2
+                    )
+                  )
                 )
               ORDER BY ar.year DESC,ar.term DESC,ar.subject ASC`, [parent.tenantId,parent.id]),
       query(`SELECT r.student_id AS "studentId",r.attendance_date::text AS date,r.status
                FROM attendance_registers r
                JOIN students s ON s.id=r.student_id
-               LEFT JOIN applications a ON a.id=s.application_id
               WHERE r.tenant_id=$1
                 AND (
                   s.parent_account_id=$2
-                  OR a.parent_account_id=$2
+                  OR (
+                    s.parent_account_id IS NULL
+                    AND EXISTS (
+                      SELECT 1 FROM applications a
+                       WHERE a.id=s.application_id
+                         AND a.tenant_id=s.tenant_id
+                         AND a.parent_account_id=$2
+                    )
+                  )
                 )
               ORDER BY r.attendance_date DESC LIMIT 365`, [parent.tenantId,parent.id]),
       getParentEvents(parent),
@@ -88,9 +110,19 @@ export default apiHandler<Record<string, unknown>>(
                SELECT DISTINCT s.branch_id AS id,b.name
                  FROM students s
                  JOIN branches b ON b.id=s.branch_id
-                 LEFT JOIN applications a ON a.id=s.application_id
                 WHERE s.tenant_id=$1
-                  AND (s.parent_account_id=$2 OR a.parent_account_id=$2)
+                  AND (
+                    s.parent_account_id=$2
+                    OR (
+                      s.parent_account_id IS NULL
+                      AND EXISTS (
+                        SELECT 1 FROM applications linked_application
+                         WHERE linked_application.id=s.application_id
+                           AND linked_application.tenant_id=s.tenant_id
+                           AND linked_application.parent_account_id=$2
+                      )
+                    )
+                  )
                UNION
                SELECT DISTINCT ap.branch_id AS id,b.name
                  FROM applications a

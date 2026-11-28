@@ -111,7 +111,7 @@ window.Pages=window.Pages||{};
       <div class="health-row"><span class="h-dot ${apiHealth.events?'ok':'warn'}"></span><span class="h-nm">Calendar events</span><span class="h-val">${apiHealth.events?'Connected':'Unavailable'}</span></div>
       <div class="health-row"><span class="h-dot ${apiHealth.successful===apiHealth.total?'ok':'warn'}"></span><span class="h-nm">Latest data sync</span><span class="h-val">${F(apiHealth.successful)} of ${F(apiHealth.total)} sources</span></div>
       <div class="divider"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="dashboard-mini-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('parents')}</span><div><div class="ms-val">${F(DB.parentStats?.appAdoptionPercent)}%</div><div class="ms-lbl">Parents with push tokens</div></div></div>
         <div class="mini-stat"><span class="ms-ic t-orange">${MCIcon('waiting')}</span><div><div class="ms-val">${F(DB.counters.pendingReview)}</div><div class="ms-lbl">Pending applications</div></div></div>
       </div>`;
@@ -130,7 +130,7 @@ window.Pages=window.Pages||{};
       </div>
       <div class="chart-box" id="growthChart">${growthLabels.length?Charts.bars({labels:growthLabels,series:[{name:'Campuses',color:'#EA580C',data:campusGrowth}],height:220,capLabels:true}):'<p class="small muted">No growth history is available yet.</p>'}</div>
       <div class="divider"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="dashboard-mini-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="mini-stat"><span class="ms-ic t-green">${MCIcon('payments')}</span><div><div class="ms-val">${R(collectedThisMonth)}</div><div class="ms-lbl">Collected this month</div></div></div>
         <div class="mini-stat"><span class="ms-ic t-blue">${MCIcon('learners')}</span><div><div class="ms-val">${F(learnerAdded)}</div><div class="ms-lbl">Learners added this month</div></div></div>
       </div>`;
@@ -144,7 +144,7 @@ window.Pages=window.Pages||{};
       <div class="divider"></div>
       <p class="small muted">Families in these areas can already join the waiting list — interest routes to the new campus automatically on opening day.</p>`;
 
-    return `
+    return `<div class="dashboard-page">
       ${UI.pageHead('Welcome back, '+UI.esc(window.MobsieSession?.name||'User')+'!',hello,`
         <button class="select" data-menu="range">${MCIcon('calendar')} ${new Date().toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'})} ${MCIcon('chevDown')}</button>
         <button class="btn btn-purple" data-menu="export">${MCIcon('download')} Export Report ${MCIcon('chevDown')}</button>`,'👋')}
@@ -170,9 +170,32 @@ window.Pages=window.Pages||{};
         .top-campus-item .meter{width:100%;min-width:0}
         .top-campus-item .r-val{width:auto;min-width:48px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         @media (max-width:1280px){#dashMid,#dashLow,#dashFoot{grid-template-columns:1fr 1fr}}
-        @media (max-width:860px){#dashMid,#dashLow,#dashFoot{grid-template-columns:1fr}}
+        @media (max-width:900px){
+          .dashboard-page .cards-6,#dashMid,#dashLow,#dashFoot{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:16px}
+          .dashboard-page .cards-6>* ,#dashMid>* ,#dashLow>* ,#dashFoot>*{grid-column:1/-1;min-width:0;width:100%}
+          .dashboard-page .kpi-row{grid-template-columns:minmax(0,1fr)!important}
+          .dashboard-page .dashboard-mini-grid{grid-template-columns:minmax(0,1fr)!important}
+          .dashboard-page .card,.dashboard-page .stat{min-width:0;width:100%;max-width:100%}
+          .dashboard-page .chart-box{width:100%;max-width:100%;overflow-x:auto}
+          .dashboard-page .card-body>div[style*="display:flex"]{align-items:stretch!important;flex-direction:column}
+          .dashboard-page .card-body>div[style*="width:172px"]{width:100%!important;display:flex;justify-content:center}
+          .dashboard-page .donut-legend{width:100%;min-width:0!important}
+          .dashboard-page .rank-list,.dashboard-page .feed{width:100%}
+        }
+        @media (max-width:600px){
+          .dashboard-page .page-head{align-items:stretch}
+          .dashboard-page .page-head .actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+          .dashboard-page .page-head .actions>*{width:100%;min-width:0;justify-content:center}
+          .dashboard-page .card .card-head{align-items:stretch;flex-direction:column;gap:12px}
+          .dashboard-page .card .card-head>.spacer{display:none}
+          .dashboard-page .card .card-head>.select,.dashboard-page .card .card-head>.btn{width:100%;justify-content:center}
+          .dashboard-page .stat{padding:18px}
+          .dashboard-page .kpi{padding:14px 0}
+          .dashboard-page .event-item{align-items:flex-start}
+          .dashboard-page .event-item .e-time{margin-left:auto}
+        }
         @media (max-width:520px){.top-campus-item{grid-template-columns:30px minmax(110px,1fr) 48px}.top-campus-item .meter{display:none}}
-      </style>`;
+      </style></div>`;
   }
 
   function mount(root){
