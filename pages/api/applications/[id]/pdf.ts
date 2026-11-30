@@ -34,6 +34,8 @@ type ApplicationPdfRow = {
   emergencyContactPhone: string | null;
   feePayerFirstName: string | null;
   feePayerLastName: string | null;
+  feePayerEmail: string | null;
+  feePayerPhone: string | null;
 };
 
 type ApplicationDocument = { kind: string; originalName: string };
@@ -177,7 +179,9 @@ export default apiHandler<unknown>(
               p.emergency_contact_name AS "emergencyContactName",
               p.emergency_contact_phone AS "emergencyContactPhone",
               to_jsonb(p)->>'fee_payer_first_name' AS "feePayerFirstName",
-              to_jsonb(p)->>'fee_payer_last_name' AS "feePayerLastName"
+              to_jsonb(p)->>'fee_payer_last_name' AS "feePayerLastName",
+              to_jsonb(p)->>'fee_payer_email' AS "feePayerEmail",
+              to_jsonb(p)->>'fee_payer_phone' AS "feePayerPhone"
        FROM applications a
        LEFT JOIN application_preferences p ON p.application_id=a.id
        LEFT JOIN branches b ON b.id=p.branch_id
@@ -266,6 +270,8 @@ export default apiHandler<unknown>(
         .filter(Boolean)
         .join(" "),
     );
+    addField(lines, "Fee payer email", application.feePayerEmail);
+    addField(lines, "Fee payer mobile", application.feePayerPhone);
     lines.push({ text: "UPLOADED DOCUMENTS", size: 12, bold: true, gap: 19 });
     if (!documents.rows.length) lines.push({ text: "No documents uploaded." });
     documents.rows.forEach((document, index) =>

@@ -40,6 +40,8 @@ export default apiHandler<{ saved: true; reference: string }>(
       emergencyContactPhone: body.emergencyContactPhone ?? body.emergency_contact_phone,
       feePayerFirstName: body.feePayerFirstName ?? body.fee_payer_first_name,
       feePayerLastName: body.feePayerLastName ?? body.fee_payer_last_name,
+      feePayerEmail: body.feePayerEmail ?? body.fee_payer_email,
+      feePayerPhone: body.feePayerPhone ?? body.fee_payer_phone,
       feePayerTermsAccepted:
         body.feePayerTermsAccepted ?? body.fee_payer_terms_accepted ?? false,
     });
@@ -84,10 +86,10 @@ export default apiHandler<{ saved: true; reference: string }>(
       `INSERT INTO application_preferences (
         application_id, branch_id, reason, school_type, school_stage, preferred_start_date, enrollment_type,
         previous_school, previous_school_phone, referral_source, attended_preschool, allergies, emergency_contact_name,
-        emergency_contact_phone, fee_payer_first_name, fee_payer_last_name, fee_payer_terms_accepted,
+        emergency_contact_phone, fee_payer_first_name, fee_payer_last_name, fee_payer_email, fee_payer_phone, fee_payer_terms_accepted,
         aftercare_requested, aftercare_option, transport_requested, transport_route,
         application_fee_cents, acceptance_fee_cents, monthly_fee_cents
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
       ON CONFLICT (application_id) DO UPDATE SET
         branch_id = EXCLUDED.branch_id, reason = EXCLUDED.reason,
         school_type = EXCLUDED.school_type, school_stage = EXCLUDED.school_stage,
@@ -106,6 +108,8 @@ export default apiHandler<{ saved: true; reference: string }>(
         emergency_contact_phone = EXCLUDED.emergency_contact_phone,
         fee_payer_first_name = EXCLUDED.fee_payer_first_name,
         fee_payer_last_name = EXCLUDED.fee_payer_last_name,
+        fee_payer_email = EXCLUDED.fee_payer_email,
+        fee_payer_phone = EXCLUDED.fee_payer_phone,
         fee_payer_terms_accepted = EXCLUDED.fee_payer_terms_accepted,
         application_fee_cents = EXCLUDED.application_fee_cents,
         acceptance_fee_cents = EXCLUDED.acceptance_fee_cents,
@@ -128,6 +132,8 @@ export default apiHandler<{ saved: true; reference: string }>(
         input.emergencyContactPhone,
         input.feePayerFirstName ?? "",
         input.feePayerLastName ?? "",
+        input.feePayerEmail ?? "",
+        input.feePayerPhone ?? "",
         input.feePayerTermsAccepted,
         input.enrollmentType === "FULL_TIME" && input.aftercareRequested,
         input.aftercareRequested ? input.aftercareOption || null : null,

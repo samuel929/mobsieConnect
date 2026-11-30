@@ -195,7 +195,7 @@
     const brs=DB.liveBranches();
     const items=[{label:'All Branches',icon:'grid',checked:!App.ctx.branch,onClick:()=>{App.ctx.branch=null;rerender();}}]
       .concat(brs.map(b=>({label:b.name,icon:'branches',checked:App.ctx.branch===b.id,
-        onClick:()=>{App.ctx.school=DB.schools[0].id;App.ctx.branch=b.id;rerender();UI.toast('Now viewing '+b.name);}})));
+        onClick:()=>{App.ctx.school=DB.schools[0]?.id||null;App.ctx.branch=b.id;rerender();UI.toast('Now viewing '+b.name);}})));
     UI.menu(anchor,items,{head:DB.SCHOOL_NAME,align:'right',scroll:true});
   }
 

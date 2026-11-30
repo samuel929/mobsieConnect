@@ -10,18 +10,14 @@ window.Pages=window.Pages||{};
     render(){
       const gs=DB.growthSeries;
       const months=gs.labels;
-      const engagement=[62,64,67,71,74,78];
-      const retention=[97.2,96.8,96.9,96.1,96.4,96.4];
-      const leaderboard=DB.liveBranches().map((b,i)=>({
-        name:b.name,city:b.city,students:b.students,growth:(9-i*1.4).toFixed(1),
-        engagement:92-i*3,revenue:b.revenue}));
+      const leaderboard=DB.liveBranches().map(b=>({
+        name:b.name,city:b.city,students:Number(b.students||0),teachers:Number(b.teachers||0),revenue:Number(b.revenue||0)}));
       const tbl=UI.table({
         pageSize:8, rows:leaderboard,
         columns:[
           {key:'name',label:'Campus',render:r=>`<div class="cell-main">${esc(r.name)}</div><div class="cell-sub">${esc(r.city)}</div>`},
           {key:'students',label:'Learners',num:true,render:r=>F(r.students)},
-          {key:'growth',label:'Growth',num:true,render:r=>`<span class="delta up">${MCIcon('trendUp')}${r.growth}%</span>`},
-          {key:'engagement',label:'Engagement',render:r=>`<div style="display:flex;align-items:center;gap:10px;min-width:130px"><span class="meter purple"><i style="width:${r.engagement}%"></i></span><b style="font-variant-numeric:tabular-nums">${r.engagement}%</b></div>`},
+          {key:'teachers',label:'Teachers',num:true,render:r=>F(r.teachers)},
           {key:'revenue',label:'Fees /mo',num:true,render:r=>Rk(r.revenue)},
         ],
       });
@@ -30,30 +26,19 @@ window.Pages=window.Pages||{};
           `<button class="select">${MCIcon('calendar')} Last 6 months ${MCIcon('chevDown')}</button>
            <button class="btn btn-purple" id="anExp">${MCIcon('download')} Export Insights</button>`)}
         <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'trendUp',tint:'t-green',label:'Campus Growth',value:'+2',deltaHtml:`<span class="delta flat">campuses · 18 months</span>`,spark:Charts.spark(gs.schools,'#16A34A')})}
-          ${UI.statCard({icon:'zap',tint:'t-purple',label:'Engagement Score',value:'78',deltaHtml:UI.delta(4,'up','vs April'),spark:Charts.spark(engagement,'#7C3AED')})}
-          ${UI.statCard({icon:'heart',tint:'t-blue',label:'Family Retention',value:'96.4%',deltaHtml:UI.delta(0.3,'down','churn watch'),spark:Charts.spark(retention,'#2563EB')})}
-          ${UI.statCard({icon:'creditUp',tint:'t-orange',label:'Fees Run-rate /yr',value:Rk(DB.totals.mrr*12),deltaHtml:UI.delta(11,'up','vs Q1'),spark:Charts.spark([16,17,18,19,20.5,22.4],'#EA580C')})}
+          ${UI.statCard({icon:'branches',tint:'t-green',label:'Active Campuses',value:F(DB.liveBranches().length),deltaHtml:`<span class="delta flat">live records</span>`})}
+          ${UI.statCard({icon:'learners',tint:'t-purple',label:'Learners',value:F(DB.totals.students),deltaHtml:`<span class="delta flat">live records</span>`})}
+          ${UI.statCard({icon:'parents',tint:'t-blue',label:'Parents',value:F(DB.totals.parents),deltaHtml:`<span class="delta flat">live records</span>`})}
+          ${UI.statCard({icon:'creditUp',tint:'t-orange',label:'Current Monthly Fees',value:Rk(DB.totals.mrr),deltaHtml:`<span class="delta flat">from campus records</span>`})}
         </div>
-        <div class="grid cards-2" style="margin-bottom:20px">
+        ${months.length?`<div class="grid cards-2" style="margin-bottom:20px">
           ${UI.card('Campus growth',`
             ${UI.legend([{color:'#EA580C',label:'Campuses open',line:true}])}
             <div class="chart-box" style="margin-top:6px">${Charts.line({labels:months,series:[{name:'Campuses',color:'#EA580C',data:gs.schools,fmt:v=>F(v)}],height:224,money:false})}</div>`)}
           ${UI.card('Learner growth',`
             ${UI.legend([{color:'#7C3AED',label:'Enrolled learners',line:true}])}
             <div class="chart-box" style="margin-top:6px">${Charts.line({labels:months,series:[{name:'Learners',color:'#7C3AED',data:gs.students,fmt:v=>F(v)}],height:224,money:false})}</div>`)}
-        </div>
-        <div class="grid cards-2" style="margin-bottom:20px">
-          ${UI.card('Monthly fee collections',`<div class="chart-box">${Charts.bars({labels:months,series:[{name:'Collections',color:'#16A34A',data:[1.52e6,1.58e6,1.66e6,1.72e6,1.79e6,1.87e6]}],height:224,money:true})}</div>`,{sub:'Fees processed through Mobsie Pay'})}
-          ${UI.card('Parent app engagement',`
-            ${UI.meterRow('Daily active parents',68,'purple')}
-            ${UI.meterRow('Weekly active parents',91,'purple')}
-            ${UI.meterRow('Messages read < 1 hour',84)}
-            ${UI.meterRow('Gallery views / album',76,'orange')}
-            ${UI.meterRow('Learning acknowledged',78,'blue')}
-            <div class="divider"></div>
-            <div class="small muted">Engagement is strongest on <b style="color:var(--ink-900)">Fridays</b> when galleries and newsletters land.</div>`)}
-        </div>
+        </div>`:`<div class="empty-state" style="margin-bottom:20px"><h3>No historical analytics yet</h3><p>Growth charts will appear when dated database snapshots are available.</p></div>`}
         <div class="card"><div class="card-head"><div><h3>Campus performance leaderboard</h3><div class="sub">Composite of growth, engagement, attendance and payments</div></div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div></div>`;
     },

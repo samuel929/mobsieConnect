@@ -199,14 +199,15 @@ window.Pages=window.Pages||{};
           <div class="form-row"><div class="field"><label>Email</label><input type="email" data-f="parentEmail"></div><div class="field"><label>Mobile number</label><input type="tel" data-f="parentPhone"></div></div></div>
           <div class="people-edit-form__section"><div class="people-edit-form__section-title">Emergency contact and fee payer</div>
           <div class="form-row"><div class="field"><label>Emergency contact</label><input data-f="emergencyContactName"></div><div class="field"><label>Emergency phone</label><input type="tel" data-f="emergencyContactPhone"></div></div>
-          <div class="form-row"><div class="field"><label>Fee payer first name</label><input data-f="feePayerFirstName"></div><div class="field"><label>Fee payer last name</label><input data-f="feePayerLastName"></div></div></div>
+          <div class="form-row"><div class="field"><label>Fee payer first name</label><input data-f="feePayerFirstName"></div><div class="field"><label>Fee payer last name</label><input data-f="feePayerLastName"></div></div>
+          <div class="form-row"><div class="field"><label>Fee payer email address</label><input type="email" data-f="feePayerEmail"></div><div class="field"><label>Fee payer mobile number</label><input type="tel" data-f="feePayerPhone"></div></div></div>
         </div>`,
         foot:`<div class="people-edit-actions"><button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Enrol Learner</button></div>`,
         mount(r,close){
           r.querySelector('[data-x]').addEventListener('click',close);
           r.querySelector('[data-s]').addEventListener('click',async()=>{
             const v=UI.formVals(r);
-            if(!v.name||!v.dateOfBirth||!v.parentName||!v.parentEmail||!v.parentPhone||!v.preferredStartDate||!v.emergencyContactName||!v.emergencyContactPhone||!v.feePayerFirstName||!v.feePayerLastName){UI.toast('Complete all required learner and guardian fields','alert');return;}
+            if(!v.name||!v.dateOfBirth||!v.parentName||!v.parentEmail||!v.parentPhone||!v.preferredStartDate||!v.emergencyContactName||!v.emergencyContactPhone||!v.feePayerFirstName||!v.feePayerLastName||!v.feePayerEmail||!v.feePayerPhone){UI.toast('Complete all required learner and guardian fields','alert');return;}
             const branch=DB.branches.find(x=>x.name===v.branch);
             if(!branch?.id){UI.toast('Select a valid campus first','alert');return;}
             const age=Math.max(0,Math.floor((Date.now()-new Date(v.dateOfBirth).getTime())/31557600000));
@@ -221,7 +222,7 @@ window.Pages=window.Pages||{};
                   enrollmentType:v.enrollmentType,aftercareRequested:v.aftercareRequested==='true',previousSchool:v.previousSchool,
                   previousSchoolPhone:v.previousSchoolPhone,referralSource:v.referralSource,attendedPreschool:v.attendedPreschool==='true',
                   allergies:v.allergies,emergencyContactName:v.emergencyContactName,emergencyContactPhone:v.emergencyContactPhone,
-                  feePayerFirstName:v.feePayerFirstName,feePayerLastName:v.feePayerLastName}
+                  feePayerFirstName:v.feePayerFirstName,feePayerLastName:v.feePayerLastName,feePayerEmail:v.feePayerEmail,feePayerPhone:v.feePayerPhone}
               })});
               const learner=created.data?.[0];
               DB.learners.unshift({id:learner?.id||'l-'+Date.now(),name:v.name,school:DB.SCHOOL_NAME,schoolId:'sch-1',

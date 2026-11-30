@@ -9,6 +9,7 @@ import {
   sendApplicationInterviewEmail,
   sendApplicationWaitingListEmail,
 } from "@/server/admissionsMailer";
+import { ensureAcceptanceInvoice, ensureFirstSchoolFeeInvoice } from "@/server/schoolFeeBilling";
 
 const statusSchema = z.object({
   status: z.enum([
@@ -51,6 +52,7 @@ type ApplicationStatusRow = {
   currentGrade: string;
   branchId: string | null;
   acceptanceFeeCents: number | null;
+  monthlyFeeCents: number | null;
 };
 
 export default apiHandler<Record<string, unknown>>(
@@ -80,6 +82,7 @@ export default apiHandler<Record<string, unknown>>(
          a.current_grade AS "currentGrade",
          p.branch_id AS "branchId",
          p.acceptance_fee_cents AS "acceptanceFeeCents",
+         p.monthly_fee_cents AS "monthlyFeeCents",
          b.name AS "branchName",
          a.approval_email_sent_at::text AS "approvalEmailSentAt",
          a.waiting_list_email_sent_at::text AS "waitingListEmailSentAt"
@@ -102,6 +105,7 @@ export default apiHandler<Record<string, unknown>>(
       );
     }
 
+    let approvedParentAccountId = application.parentAccountId;
     if (input.status === "APPROVED") {
       const readiness = await query<{
         submitted: boolean;
@@ -174,19 +178,18 @@ export default apiHandler<Record<string, unknown>>(
       if (!application.branchId) {
         throw new AppError(422, "BRANCH_REQUIRED", "Choose a branch before approving this application.");
       }
-      let parentAccountId = application.parentAccountId;
-      if (!parentAccountId) {
+      if (!approvedParentAccountId) {
         const matchingParent = await query<{ id: string }>(
           `SELECT id FROM parent_accounts
             WHERE tenant_id=$1 AND lower(trim(email::text))=lower(trim($2::text))
             LIMIT 1`,
           [application.tenantId, application.parentEmail],
         );
-        parentAccountId = matchingParent.rows[0]?.id ?? null;
-        if (parentAccountId) {
+        approvedParentAccountId = matchingParent.rows[0]?.id ?? null;
+        if (approvedParentAccountId) {
           await query(
             `UPDATE applications SET parent_account_id=$2,updated_at=now() WHERE id=$1`,
-            [application.id, parentAccountId],
+            [application.id, approvedParentAccountId],
           );
         }
       }
@@ -209,19 +212,19 @@ export default apiHandler<Record<string, unknown>>(
           application.tenantId,
           application.branchId,
           application.id,
-          parentAccountId,
+          approvedParentAccountId,
           application.childName,
           application.childDateOfBirth,
           application.currentGrade,
           application.parentName,
         ],
       );
-      if (parentAccountId) {
+      if (approvedParentAccountId) {
         await query(
           `UPDATE parent_accounts
               SET preferred_branch_id=$2,updated_at=now()
             WHERE id=$1 AND tenant_id=$3`,
-          [parentAccountId, application.branchId, application.tenantId],
+          [approvedParentAccountId, application.branchId, application.tenantId],
         );
       }
     }
@@ -247,13 +250,38 @@ export default apiHandler<Record<string, unknown>>(
       );
     }
 
+    if (input.status === "APPROVED" && approvedParentAccountId) {
+      // Safe to call on retries: the invoice's application + billing-period
+      // unique key guarantees one first installment only.
+      await ensureFirstSchoolFeeInvoice(application.tenantId, application.id);
+    }
+
     let emailSent = Boolean(application.approvalEmailSentAt);
     if (input.status === "APPROVED" && !application.approvalEmailSentAt) {
+      const registration = await query<{ paidCents: number }>(
+        `SELECT COALESCE(SUM(amount_cents),0)::int AS "paidCents"
+         FROM application_payments WHERE application_id=$1 AND status='COMPLETE'`,
+        [application.id],
+      );
+      const acceptanceInvoice = approvedParentAccountId
+        ? await ensureAcceptanceInvoice({
+          tenantId: application.tenantId,
+          applicationId: application.id,
+          parentAccountId: approvedParentAccountId,
+          branchId: application.branchId,
+          childName: application.childName,
+          amountCents: Number(application.acceptanceFeeCents ?? 0),
+          createdBy: user!.id,
+        })
+        : null;
       await sendApplicationApprovedEmail({
         to: application.parentEmail,
         parentName: application.parentName,
         childName: application.childName,
         remainingBalanceCents: application.acceptanceFeeCents,
+        registrationFeePaidCents: Number(registration.rows[0]?.paidCents ?? 0),
+        monthlySchoolFeeCents: application.monthlyFeeCents,
+        acceptanceInvoiceNumber: acceptanceInvoice?.invoiceNumber ?? null,
       });
       await query(
         "UPDATE applications SET approval_email_sent_at = now() WHERE id = $1",

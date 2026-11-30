@@ -48,6 +48,9 @@ export default apiHandler<{ reference: string; status: string }>(
            WHERE application_id = $1
              AND length(trim(coalesce(fee_payer_first_name, ''))) >= 2
              AND length(trim(coalesce(fee_payer_last_name, ''))) >= 2
+             AND length(trim(coalesce(fee_payer_email, ''))) >= 5
+             AND position('@' in coalesce(fee_payer_email, '')) > 1
+             AND length(regexp_replace(coalesce(fee_payer_phone, ''), '[^0-9]', '', 'g')) >= 9
              AND coalesce(fee_payer_terms_accepted, false) = true
          ) AS "feePayerReady",
          (
@@ -88,7 +91,7 @@ export default apiHandler<{ reference: string; status: string }>(
       throw new AppError(
         422,
         "FEE_PAYER_DETAILS_REQUIRED",
-        "Add the fee payer's name and accept the fee-payer consent before submitting.",
+        "Add the fee payer's name, email address and mobile number, then accept the fee-payer consent before submitting.",
       );
     }
     if (!applicationReadiness.paymentComplete) {

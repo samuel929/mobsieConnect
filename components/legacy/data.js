@@ -1,7 +1,7 @@
-/* Mobsie Connect — demo data for the real school group:
-   ONE school · 5 live campuses (Soshanguve ×2, Mamelodi, Cosmo City, Sky-City)
-   plus an expansion pipeline (Atteridgeville, Soweto, Thembisa).
-   Deterministic (seeded) so every load renders the same. */
+/* Mobsie Connect client-side data model.
+   Business records start empty and are populated from the database APIs in
+   api-data.js. The historical sample generators below are retained only for
+   utility compatibility; none of their records are exposed to the dashboard. */
 (function(){
   // ← Change the school group's name here — it flows through the whole app.
   const SCHOOL_NAME='Mobsie Connect';
@@ -333,16 +333,21 @@
     {name:'Expansion Readiness — Atteridgeville',type:'Operations',scope:'Head Office',date:'Due Jun 30',status:'Scheduled',done:0,tint:'t-teal'},
   ];
 
+  // Never expose generated records as production data. An empty API response
+  // must render an honest empty state rather than silently falling back to a
+  // sample learner, payment, invoice, product, notification, or KPI.
+  const liveTotals={schools:0,branches:0,students:0,parents:0,teachers:0,mrr:0};
+  const emptyRolePerms={perms:[],roles:[]};
   window.DB={rnd,ri,pick,FIRST,LAST,GRADES,AV,SCHOOL_NAME,
     name,initials,avColor,email,phone,safeNumber,fmtN,fmtR,fmtRk,
-    schools,branches,liveBranches,totals,teachers,parents,learners,
-    applications,appCounts,APP_STATUS,interviews,waitingList,deregistrations:[],
-    payments,invoices,discounts,
-    conversations,newsletters,pushLog,smsLog,campaigns,feedback,
-    albums,mediaFiles,products,ordersList,
-    documentsList,tickets,adminUsers,rolePerms,auditLog,
-    revSeries,growthSeries,activity,events,
-    counters,customCal,homeworkList,docFolders,reportRuns,settings:{tabs:{}}};
+    schools:[],branches:[],liveBranches,totals:liveTotals,teachers:[],parents:[],learners:[],
+    applications:[],appCounts:[0,0,0,0,0],APP_STATUS,interviews:[],waitingList:[],deregistrations:[],
+    payments:[],invoices:[],discounts:[],
+    conversations:[],newsletters:[],pushLog:[],smsLog:[],campaigns:[],feedback:[],
+    albums:[],mediaFiles:[],products:[],ordersList:[],
+    documentsList:[],tickets:[],adminUsers:[],rolePerms:emptyRolePerms,auditLog:[],
+    revSeries:{labels:[],revenue:[],mrr:[]},growthSeries:{labels:[],schools:[],students:[]},activity:[],events:[],
+    counters:{pendingReview:0},customCal:[],homeworkList:[],docFolders:[],reportRuns:[],settings:{tabs:{}}};
 
   // Always read live campuses from the current (possibly restored) branch list
   DB.liveBranches=()=>DB.branches.filter(b=>b.status!=='Coming Soon');
@@ -385,7 +390,9 @@
   };
   try{
     const s=JSON.parse(localStorage.getItem(PKEY));
-    if(s) PERSIST.forEach(k=>{ if(s[k]!=null) DB[k]=s[k]; });
+    // Browser storage is not a business-data source. Only local UI settings
+    // may be restored; all records and KPIs must come from server APIs.
+    if(s?.settings!=null) DB.settings=s.settings;
     // Branding is application-owned. Do not allow an older browser snapshot
     // to restore the retired "Mobsie Academy" display name.
     DB.schools.forEach(school=>{

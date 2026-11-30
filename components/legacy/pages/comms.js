@@ -1542,11 +1542,9 @@ Pages.messages = {
         ${UI.pageHead('SMS','For urgent word — reaches every phone, app or no app.',
           `<button class="btn btn-ghost" id="buyCred">${MCIcon('plus')} Buy Credits</button>
            <button class="btn btn-primary" id="newSms">${MCIcon('sms')} Send SMS</button>`)}
-        <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'sms',tint:'t-blue',label:'Credits Remaining',value:F(4820),deltaHtml:`<span class="delta flat">≈ 6 full-school sends</span>`})}
-          ${UI.statCard({icon:'send',tint:'t-orange',label:'Sent This Month',value:F(DB.smsLog.reduce((a,s)=>a+s.count,0)+180),deltaHtml:UI.delta(4,'down','app adoption rising')})}
-          ${UI.statCard({icon:'check',tint:'t-green',label:'Delivery Rate',value:'98.7%',deltaHtml:`<span class="delta flat">1 carrier degraded</span>`})}
-          ${UI.statCard({icon:'wallet',tint:'t-purple',label:'Cost This Month',value:'R184',deltaHtml:`<span class="delta flat">R0.30 / message</span>`})}
+        <div class="grid cards-2" style="margin-bottom:20px">
+          ${UI.statCard({icon:'send',tint:'t-orange',label:'Recipients This Month',value:F(DB.smsLog.reduce((a,s)=>a+Number(s.count||0),0)),deltaHtml:`<span class="delta flat">from saved SMS records</span>`})}
+          ${UI.statCard({icon:'sms',tint:'t-blue',label:'SMS Batches',value:F(DB.smsLog.length),deltaHtml:`<span class="delta flat">live records</span>`})}
         </div>
         <div class="card"><div class="card-head"><div><h3>SMS log</h3></div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div></div>`;
@@ -1612,14 +1610,17 @@ Pages.messages = {
   Pages.feedback={
     render(){
       const stars=n=>Array.from({length:5},(_,i)=>`<span style="color:${i<n?'var(--amber-500)':'var(--ink-200)'};width:14px;display:inline-block">${MCIcon('star')}</span>`).join('');
+      const ratings=DB.feedback.map(item=>Number(item.rating||0)).filter(Boolean);
+      const averageRating=ratings.length?(ratings.reduce((sum,value)=>sum+value,0)/ratings.length).toFixed(1):'—';
+      const replied=DB.feedback.filter(item=>item.reply).length;
       return `
         ${UI.pageHead('Feedback Centre','What families are saying — routed to the right school automatically.',
           `<button class="select">${MCIcon('filter')} All topics ${MCIcon('chevDown')}</button>`)}
         <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'heart',tint:'t-pink',label:'CSAT Score',value:'4.6/5',deltaHtml:UI.delta(0.2,'up','vs last term').replace('0.2%','0.2')})}
+          ${UI.statCard({icon:'heart',tint:'t-pink',label:'Average Rating',value:averageRating==='\u2014'?'—':averageRating+'/5',deltaHtml:`<span class="delta flat">${ratings.length} rated responses</span>`})}
           ${UI.statCard({icon:'feedback',tint:'t-orange',label:'New This Week',value:String(DB.feedback.filter(f=>f.status==='New').length),deltaHtml:`<span class="delta flat">${DB.feedback.filter(f=>f.status==='New').length} need response</span>`})}
-          ${UI.statCard({icon:'clock',tint:'t-blue',label:'Avg Response Time',value:'4.2h',deltaHtml:UI.delta(12,'down','improving')})}
-          ${UI.statCard({icon:'trendUp',tint:'t-green',label:'NPS',value:'+62',deltaHtml:`<span class="delta flat">world-class</span>`})}
+          ${UI.statCard({icon:'check',tint:'t-blue',label:'Responses Sent',value:F(replied),deltaHtml:`<span class="delta flat">saved replies</span>`})}
+          ${UI.statCard({icon:'feedback',tint:'t-green',label:'Total Feedback',value:F(DB.feedback.length),deltaHtml:`<span class="delta flat">live records</span>`})}
         </div>
         <div class="grid cards-3">${DB.feedback.map(f=>`
           <div class="card" style="padding:18px">

@@ -145,6 +145,8 @@ export const studentSchema = z.object({
       emergencyContactPhone: phone,
       feePayerFirstName: z.string().trim().min(2).max(80),
       feePayerLastName: z.string().trim().min(2).max(80),
+      feePayerEmail: z.email().max(254),
+      feePayerPhone: phone,
     })
     .optional(),
 });
@@ -277,6 +279,8 @@ export const preferencesSchema = z.object({
   // has already been saved. Final submission validates that all three are set.
   feePayerFirstName: optionalPersonName,
   feePayerLastName: optionalPersonName,
+  feePayerEmail: z.email().max(254).optional().or(z.literal("")),
+  feePayerPhone: phone.optional().or(z.literal("")),
   feePayerTermsAccepted: z.boolean().default(false),
 }).superRefine((input, context) => {
   if (input.aftercareRequested && !input.aftercareOption) {

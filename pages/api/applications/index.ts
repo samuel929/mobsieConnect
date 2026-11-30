@@ -161,6 +161,8 @@ export default apiHandler<unknown>(
            'emergencyContactPhone', p.emergency_contact_phone,
            'feePayerFirstName', to_jsonb(p)->>'fee_payer_first_name',
            'feePayerLastName', to_jsonb(p)->>'fee_payer_last_name',
+           'feePayerEmail', to_jsonb(p)->>'fee_payer_email',
+           'feePayerPhone', to_jsonb(p)->>'fee_payer_phone',
            'feePayerTermsAccepted', COALESCE((to_jsonb(p)->>'fee_payer_terms_accepted')::boolean, false)
          ) END AS preferences
        FROM applications a

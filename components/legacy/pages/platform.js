@@ -55,7 +55,9 @@ window.Pages=window.Pages||{};
   }
 
   function renderSchools(){
-    const s=DB.schools[0];
+    const s=DB.schools[0]||{
+      id:'',name:DB.SCHOOL_NAME,owner:'',ownerEmail:'',phone:'',plan:'',status:'Active',joined:'',color:'#F97316',initials:'MC'
+    };
     const live=DB.liveBranches();
     const coming=DB.branches.filter(b=>b.status==='Coming Soon');
     return `
@@ -67,8 +69,8 @@ window.Pages=window.Pages||{};
         <span class="school-logo" style="background:${s.color};width:64px;height:64px;border-radius:18px;font-size:22px">${s.initials}</span>
         <div style="min-width:200px">
           <div style="font-size:18px;font-weight:800;color:var(--ink-900);letter-spacing:-.01em">${esc(s.name)}</div>
-          <div class="small muted" style="margin-top:2px">${esc(s.owner)} · ${esc(s.ownerEmail)} · ${esc(s.phone)}</div>
-          <div style="display:flex;gap:6px;margin-top:8px">${UI.badge(s.plan+' plan','purple')} ${UI.status(s.status)} ${UI.badge('Since '+s.joined,'ink')}</div>
+          ${(s.owner||s.ownerEmail||s.phone)?`<div class="small muted" style="margin-top:2px">${[s.owner,s.ownerEmail,s.phone].filter(Boolean).map(esc).join(' · ')}</div>`:''}
+          <div style="display:flex;gap:6px;margin-top:8px">${s.plan?UI.badge(s.plan+' plan','purple'):''} ${UI.status(s.status)} ${s.joined?UI.badge('Since '+s.joined,'ink'):''}</div>
         </div>
         <div style="flex:1"></div>
         <div class="grid" style="grid-template-columns:repeat(5,auto);gap:10px" id="schoolHeroStats">
@@ -133,14 +135,14 @@ window.Pages=window.Pages||{};
     host.querySelectorAll('[data-campus-view]').forEach(b=>b.addEventListener('click',e=>{
       e.stopPropagation();
       const br=DB.branches.find(x=>x.id===b.dataset.campusView);
-      App.ctx.school=DB.schools[0].id; App.ctx.branch=br.id;
+      App.ctx.school=DB.schools[0]?.id||null; App.ctx.branch=br.id;
       App.go('dashboard'); UI.toast('Now viewing '+br.name);
     }));
     host.querySelectorAll('[data-campus-menu]').forEach(b=>b.addEventListener('click',e=>{
       e.stopPropagation();
       const br=DB.branches.find(x=>x.id===b.dataset.campusMenu);
       UI.menu(b,[
-        {icon:'external',label:'View dashboard',onClick:()=>{App.ctx.school=DB.schools[0].id;App.ctx.branch=br.id;App.go('dashboard');}},
+        {icon:'external',label:'View dashboard',onClick:()=>{App.ctx.school=DB.schools[0]?.id||null;App.ctx.branch=br.id;App.go('dashboard');}},
         {icon:'edit',label:'Edit campus',onClick:()=>editBranch(br)},
         {icon:'delete',label:'Delete campus',danger:true,onClick:()=>deleteBranch(br)},
       ],{align:'right'});

@@ -221,6 +221,7 @@ window.Pages=window.Pages||{};
 
   Pages.media={
     render(){
+      const mediaByType=type=>DB.mediaFiles.filter(file=>file.type===type).length;
       const ICONS={Video:'video',Image:'gallery',Audio:'mic',Document:'file'};
       const TINTS={Video:'t-purple',Image:'t-orange',Audio:'t-teal',Document:'t-blue'};
       const tbl=UI.table({
@@ -237,17 +238,11 @@ window.Pages=window.Pages||{};
         ${UI.pageHead('Media Library','Every file behind your school — branded assets, videos, documents.',
           `<button class="btn btn-primary" id="upFiles">${MCIcon('upload')} Upload Files</button>`)}
         <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'database',tint:'t-purple',label:'Storage Used',value:'324 GB',deltaHtml:`<span class="delta flat">of 1 TB school pool</span>`})}
-          ${UI.statCard({icon:'media',tint:'t-orange',label:'Total Files',value:F(DB.mediaFiles.length+8404),deltaHtml:UI.delta(6,'up','this month')})}
-          ${UI.statCard({icon:'video',tint:'t-blue',label:'Videos',value:F(214),deltaHtml:`<span class="delta flat">84 GB</span>`})}
-          ${UI.statCard({icon:'file',tint:'t-teal',label:'Documents',value:F(1102),deltaHtml:`<span class="delta flat">shared with campuses</span>`})}
+          ${UI.statCard({icon:'database',tint:'t-purple',label:'Stored Files',value:F(DB.mediaFiles.length),deltaHtml:`<span class="delta flat">live records</span>`})}
+          ${UI.statCard({icon:'media',tint:'t-orange',label:'Images',value:F(mediaByType('Image')),deltaHtml:`<span class="delta flat">uploaded files</span>`})}
+          ${UI.statCard({icon:'video',tint:'t-blue',label:'Videos',value:F(mediaByType('Video')),deltaHtml:`<span class="delta flat">uploaded files</span>`})}
+          ${UI.statCard({icon:'file',tint:'t-teal',label:'Documents',value:F(mediaByType('Document')),deltaHtml:`<span class="delta flat">uploaded files</span>`})}
         </div>
-        <div class="card" style="margin-bottom:20px"><div class="card-body">
-          ${UI.meterRow('Photos & albums',52,'orange',' %')}
-          ${UI.meterRow('Video',23,'purple',' %')}
-          ${UI.meterRow('Documents',16,'blue',' %')}
-          ${UI.meterRow('Audio & other',9,'teal',' %')}
-        </div></div>
         <div class="card"><div class="card-head"><div><h3>Recent uploads</h3></div><span class="spacer"></span>
           <div class="toolbar" style="margin:0"><div class="input-wrap" style="min-width:220px">${MCIcon('search')}<input id="mQ" placeholder="Search files…"></div></div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div></div>`;

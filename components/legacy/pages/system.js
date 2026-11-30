@@ -60,11 +60,9 @@ window.Pages=window.Pages||{};
       return `
         ${UI.pageHead('Support Tickets','Help requests from your campuses — SLA-tracked and assigned to your team.',
           `<button class="btn btn-primary" id="ticNew">${MCIcon('plus')} New Ticket</button>`)}
-        <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'support',tint:'t-orange',label:'Open',value:String(open),deltaHtml:`<span class="delta flat">2 urgent</span>`})}
-          ${UI.statCard({icon:'refresh',tint:'t-blue',label:'In Progress',value:String(prog),deltaHtml:`<span class="delta flat">2 agents active</span>`})}
-          ${UI.statCard({icon:'clock',tint:'t-purple',label:'First Response',value:'38m',deltaHtml:UI.delta(15,'down','beating 1h SLA')})}
-          ${UI.statCard({icon:'heart',tint:'t-green',label:'CSAT (Support)',value:'4.8/5',deltaHtml:`<span class="delta flat">last 90 days</span>`})}
+        <div class="grid cards-2" style="margin-bottom:20px">
+          ${UI.statCard({icon:'support',tint:'t-orange',label:'Open',value:String(open),deltaHtml:`<span class="delta flat">live tickets</span>`})}
+          ${UI.statCard({icon:'refresh',tint:'t-blue',label:'In Progress',value:String(prog),deltaHtml:`<span class="delta flat">live tickets</span>`})}
         </div>
         <div class="card"><div class="card-head"><div><h3>Ticket queue</h3></div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div></div>`;
@@ -111,10 +109,10 @@ window.Pages=window.Pages||{};
         ${UI.pageHead('Users','Everyone with access to the Control Centre, scoped by role.',
           `<button class="btn btn-primary" id="invUser">${MCIcon('plus')} Create User</button>`)}
         <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'users',tint:'t-blue',label:'Staff Accounts',value:F(DB.totals.teachers+DB.adminUsers.length+3),deltaHtml:UI.delta(0,'up','this month').replace('0%','5')})}
-          ${UI.statCard({icon:'roles',tint:'t-orange',label:'Super Admins',value:'2',deltaHtml:`<span class="delta flat">2FA enforced</span>`})}
+          ${UI.statCard({icon:'users',tint:'t-blue',label:'Staff Accounts',value:F(DB.totals.teachers+DB.adminUsers.length),deltaHtml:`<span class="delta flat">live accounts</span>`})}
+          ${UI.statCard({icon:'roles',tint:'t-orange',label:'Super Admins',value:String(DB.adminUsers.filter(u=>u.role==='Super Admin').length),deltaHtml:`<span class="delta flat">assigned roles</span>`})}
           ${UI.statCard({icon:'branches',tint:'t-purple',label:'Campus Principals',value:String(DB.adminUsers.filter(u=>u.role==='Branch Principal').length),deltaHtml:`<span class="delta flat">1 per campus</span>`})}
-          ${UI.statCard({icon:'lock',tint:'t-green',label:'2FA Enabled',value:'98%',deltaHtml:UI.delta(2,'up','vs April')})}
+          ${UI.statCard({icon:'lock',tint:'t-green',label:'Active Accounts',value:String(DB.adminUsers.filter(u=>u.status==='Active').length),deltaHtml:`<span class="delta flat">dashboard users</span>`})}
         </div>
         <div class="card"><div class="card-head"><div><h3>User accounts</h3></div><span class="spacer"></span>
           <div class="toolbar" style="margin:0"><div class="input-wrap" style="min-width:220px">${MCIcon('search')}<input id="uQ" placeholder="Search users…"></div></div></div>
@@ -417,11 +415,9 @@ window.Pages=window.Pages||{};
         ${UI.pageHead('Audit Logs','Every sensitive action, recorded forever. POPIA-ready.',
           `<button class="select">${MCIcon('calendar')} Last 7 days ${MCIcon('chevDown')}</button>
            <button class="btn btn-ghost" id="audExp">${MCIcon('download')} Export Log</button>`)}
-        <div class="grid cards-4" style="margin-bottom:20px">
-          ${UI.statCard({icon:'audit',tint:'t-blue',label:'Events (7 days)',value:F(2148),deltaHtml:`<span class="delta flat">all retained 7 years</span>`})}
-          ${UI.statCard({icon:'alert',tint:'t-amber',label:'Sensitive Actions',value:'23',deltaHtml:`<span class="delta flat">suspensions, role changes</span>`})}
-          ${UI.statCard({icon:'eye',tint:'t-purple',label:'Impersonations',value:'2',deltaHtml:`<span class="delta flat">all consented & logged</span>`})}
-          ${UI.statCard({icon:'lock',tint:'t-green',label:'Failed Logins',value:'7',deltaHtml:UI.delta(12,'down','vs last week')})}
+        <div class="grid cards-2" style="margin-bottom:20px">
+          ${UI.statCard({icon:'audit',tint:'t-blue',label:'Recorded Events',value:F(DB.auditLog.length),deltaHtml:`<span class="delta flat">live audit records</span>`})}
+          ${UI.statCard({icon:'alert',tint:'t-amber',label:'Sensitive Actions',value:String(DB.auditLog.filter(item=>['danger','warn'].includes(item.type)).length),deltaHtml:`<span class="delta flat">flagged records</span>`})}
         </div>
         <div class="card"><div class="card-head"><div><h3>Activity stream</h3></div><span class="spacer"></span>
           <div class="toolbar" style="margin:0"><div class="input-wrap" style="min-width:220px">${MCIcon('search')}<input id="aQ" placeholder="Search the log…"></div></div></div>
@@ -455,9 +451,8 @@ window.Pages=window.Pages||{};
             <div class="field"><label>Default language</label><select><option>English</option><option>isiZulu</option><option>Sepedi</option><option>Afrikaans</option></select></div>
             <div class="field"><label>Academic year</label><select><option>Jan – Dec 2026</option></select></div>
           </div>`)+
-        UI.card('Demo data',`
-          <p class="small muted" style="margin-bottom:12px">Everything you change in this preview — approvals, new campuses, payments, uploads — is saved in this browser. Reset to go back to the original demo data.</p>
-          <button class="btn btn-danger" id="resetData">${MCIcon('refresh')} Reset Demo Data</button>`,{cls:'',attrs:'style="margin-top:20px"'}),
+        UI.card('Data source',`
+          <p class="small muted">Dashboard records are loaded from the connected database and integrations. Empty datasets are shown as empty states and are never replaced with sample records.</p>`,{cls:'',attrs:'style="margin-top:20px"'}),
         // White label
         `<div class="grid" style="grid-template-columns:1.4fr 1fr;gap:20px" id="wlWrap">
           ${UI.card('School branding',`
@@ -569,16 +564,6 @@ window.Pages=window.Pages||{};
         DB.log('Updated settings','Settings tab '+setState.tab,'ok');
         App.refresh();UI.toast('Settings saved to Neon');
       });
-      const rd=root.querySelector('#resetData');
-      if(rd) rd.addEventListener('click',()=>UI.modal({
-        title:'Reset demo data?',
-        body:`<p>All your changes in this preview — approvals, new campuses, payments, uploads — will be cleared and the original demo data restored.</p>`,
-        foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-danger" data-s>${MCIcon('refresh')} Reset Everything</button>`,
-        mount(r,close){
-          r.querySelector('[data-x]').addEventListener('click',close);
-          r.querySelector('[data-s]').addEventListener('click',()=>{close();DB.reset();});
-        }
-      }));
       const zohoSync=root.querySelector('#zohoSync');
       const loadZoho=async()=>{
         const statusText=root.querySelector('#zohoStatusText');

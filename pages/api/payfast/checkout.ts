@@ -46,10 +46,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } else if (applicationPayment) {
     const result = await query<CheckoutPayment>(
       `SELECT x.id,x.merchant_payment_id AS "merchantPaymentId",x.amount_cents AS "amountCents",x.status,
-              a.reference,a.parent_name AS "parentName",a.parent_email AS "parentEmail",a.parent_phone AS "parentPhone",
+              a.reference,
+              COALESCE(NULLIF(trim(concat_ws(' ',p.fee_payer_first_name,p.fee_payer_last_name)),''),a.parent_name) AS "parentName",
+              COALESCE(NULLIF(trim(p.fee_payer_email),''),a.parent_email::text) AS "parentEmail",
+              COALESCE(NULLIF(trim(p.fee_payer_phone),''),a.parent_phone) AS "parentPhone",
               'Mobsie application ' || a.reference AS "itemName",
               'Application fee for ' || a.child_name AS "itemDescription"
-       FROM application_payments x JOIN applications a ON a.id=x.application_id WHERE x.id=$1`,
+       FROM application_payments x
+       JOIN applications a ON a.id=x.application_id
+       LEFT JOIN application_preferences p ON p.application_id=a.id
+       WHERE x.id=$1`,
       [applicationPayment],
     );
     row = result.rows[0];

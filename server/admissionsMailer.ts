@@ -8,6 +8,9 @@ type Applicant = {
   parentName: string;
   childName: string;
   remainingBalanceCents?: number | null;
+  registrationFeePaidCents?: number | null;
+  monthlySchoolFeeCents?: number | null;
+  acceptanceInvoiceNumber?: string | null;
 };
 
 type WaitingListEmail = Applicant & { position?: number; total?: number };
@@ -109,8 +112,11 @@ export function sendApplicationInterviewEmail(input: InterviewEmail) {
 
 export function sendApplicationApprovedEmail(input: Applicant) {
   const remainingBalance=Number(input.remainingBalanceCents??0);
+  const registrationPaid=Number(input.registrationFeePaidCents??0);
+  const monthlyFee=Number(input.monthlySchoolFeeCents??0);
+  const money=(value:number)=>new Intl.NumberFormat("en-ZA",{style:"currency",currency:"ZAR"}).format(value/100);
   const balanceParagraph=remainingBalance>0
-    ? `Remaining balance due: ${new Intl.NumberFormat("en-ZA",{style:"currency",currency:"ZAR"}).format(remainingBalance/100)}.`
+    ? `Your registration payment of ${money(registrationPaid)} has been received. The remaining acceptance balance is ${money(remainingBalance)}${input.acceptanceInvoiceNumber ? ` on invoice ${input.acceptanceInvoiceNumber}` : ""}. Open Invoices in the Mobsie app to view and pay it.`
     : "There is no remaining acceptance balance currently due.";
   return send({
     ...input,
@@ -119,6 +125,7 @@ export function sendApplicationApprovedEmail(input: Applicant) {
     paragraphs: [
       `Congratulations! ${input.childName}'s application has been accepted, and we are delighted to welcome your family to Mobsie Kids Playschool.`,
       balanceParagraph,
+      monthlyFee > 0 ? `Monthly school fees are ${money(monthlyFee)} and will be issued as invoices in the Mobsie app. You will receive a push notification when each invoice is available and a reminder before it is due.` : "Monthly school fees will be issued and paid through invoices in the Mobsie app.",
       "Onboarding details and the next steps will follow shortly. We cannot wait to get started.",
     ],
   });

@@ -138,7 +138,7 @@
       dashboardMessages=scopedResults[1].status==='fulfilled'?scopedResults[1].value.data:null;
     }
 
-    if (branches) {
+    if (Array.isArray(branches)) {
       window.DB.branches = branches.map((branch) => ({
         id: branch.id,
         schoolId: 'sch-1',
@@ -162,7 +162,7 @@
         since: new Date(branch.createdAt).getFullYear().toString(),
       }));
     }
-    if (students) {
+    if (Array.isArray(students)) {
       window.DB.learners = students.map((student) => ({
         id: student.id,
         applicationId: student.applicationId || '',
@@ -185,7 +185,7 @@
         createdAt: student.createdAt || '',
       }));
     }
-    if (parents) {
+    if (Array.isArray(parents)) {
       window.DB.parents = parents.map((parent) => ({
         id: parent.id,
         name: parent.name,
@@ -209,7 +209,7 @@
       window.DB.totals.parents = Number(parentStats.totalParents || 0);
     }
     if (academics) window.DB.academicRecords = academics;
-    if (team) {
+    if (Array.isArray(team)) {
       window.DB.teachers = team.map((member) => ({
         id: member.id,
         name: member.name,
@@ -353,7 +353,7 @@
       }));
       window.DB.pushStats=pushHistory.stats||{notifications:0,delivered:0,opened:0,scheduled:0};
     }
-    if (applications) {
+    if (Array.isArray(applications)) {
       window.DB.applications = applications.map((application) => ({
         // Keep the UUID for API mutations; the reference remains the display id.
         dbId: application.id,
@@ -424,7 +424,7 @@
       const applicationStatuses=['PENDING_REVIEW','DOCUMENTS_REQUIRED','INTERVIEW_SCHEDULED','APPROVED','REJECTED'];
       window.DB.appCounts=applicationStatuses.map(status=>applications.filter(item=>item.status===status).length);
     }
-    if (deregistrations) {
+    if (Array.isArray(deregistrations)) {
       window.DB.deregistrations = deregistrations.map((item) => ({
         id: item.id,
         studentId: item.studentId,
@@ -453,7 +453,7 @@
         submittedAt: item.submittedAt || '',
       }));
     }
-    if (events) {
+    if (Array.isArray(events)) {
       window.DB.apiEvents = events;
       window.DB.events = events.map((event) => {
         const date = new Date(event.startsAt);
@@ -468,8 +468,8 @@
         };
       });
     }
-    if (dailyActivities) window.DB.dailyActivities = dailyActivities;
-    if (products?.length) {
+    if (Array.isArray(dailyActivities)) window.DB.dailyActivities = dailyActivities;
+    if (Array.isArray(products)) {
       const hues=['#F97316','#16A34A','#7C3AED','#2563EB','#0D9488','#DB2777'];
       window.DB.products=products.map((product,index)=>({
         id:product.id,name:product.name,cat:product.category,price:Number(product.price),
@@ -478,7 +478,7 @@
         imageUrl:product.imageUrl,colors:product.colors||[],branchIds:product.branchIds||[],branchNames:product.branchNames||[],hue:hues[index%hues.length],
       }));
     }
-    if (orders?.length) {
+    if (Array.isArray(orders)) {
       const labels={PROCESSING:'Processing',READY_FOR_COLLECTION:'Ready for Collection',COLLECTED:'Collected',CANCELLED:'Cancelled'};
       window.DB.ordersList=orders.map((order)=>({
         dbId:order.id,id:order.reference,parent:order.parentName,school:order.branchName||window.DB.SCHOOL_NAME,

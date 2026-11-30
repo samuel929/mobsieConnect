@@ -228,6 +228,8 @@ window.Pages=window.Pages||{};
   const paymentDetails = detailSection('Fee payer & payment', [
     ['Fee payer first name', shown(preferences?.feePayerFirstName)],
     ['Fee payer surname', shown(preferences?.feePayerLastName)],
+    ['Fee payer email', shown(preferences?.feePayerEmail)],
+    ['Fee payer mobile', shown(preferences?.feePayerPhone)],
     ['Fee payer terms accepted', yesNo(preferences?.feePayerTermsAccepted)],
     ['Registration fee', detail?.registrationFeeWaived ? 'Waived for re-registration' : 'Required'],
     ['Payment status', shown(payment?.status)],
@@ -1250,6 +1252,7 @@ function formatDocumentSize(bytes) {
             <div class="field"><label>Allergies / medical information</label><textarea data-f="allergies" placeholder="Enter details or leave blank"></textarea></div>
             <div class="form-row"><div class="field"><label>Emergency contact name</label><input data-f="emergencyContactName"></div><div class="field"><label>Emergency contact phone</label><input type="tel" data-f="emergencyContactPhone"></div></div>
             <div class="form-row"><div class="field"><label>Fee payer first name</label><input data-f="feePayerFirstName"></div><div class="field"><label>Fee payer surname</label><input data-f="feePayerLastName"></div></div>
+            <div class="form-row"><div class="field"><label>Fee payer email address</label><input type="email" data-f="feePayerEmail"></div><div class="field"><label>Fee payer mobile number</label><input type="tel" data-f="feePayerPhone"></div></div>
             <label class="application-consent"><input type="checkbox" data-consent="feePayerTermsAccepted"> I am responsible for school fees and accept the fee-payer terms.</label>
             <div class="application-payment-summary" data-payment-summary></div>
           </div>
@@ -1357,7 +1360,7 @@ function formatDocumentSize(bytes) {
           r.querySelector('[data-s]').addEventListener('click',async(event)=>{
             clearApplicationErrors();
             const v=UI.formVals(r);
-            const required=['parentName','parentEmail','parentPhone','childName','childIdNumber','childDateOfBirth','currentGrade','branchId','reason','schoolType','schoolStage','preferredStartDate','referralSource','emergencyContactName','emergencyContactPhone','feePayerFirstName','feePayerLastName'];
+            const required=['parentName','parentEmail','parentPhone','childName','childIdNumber','childDateOfBirth','currentGrade','branchId','reason','schoolType','schoolStage','preferredStartDate','referralSource','emergencyContactName','emergencyContactPhone','feePayerFirstName','feePayerLastName','feePayerEmail','feePayerPhone'];
             if(v.attendedPreschool==='true')required.push('previousSchool','previousSchoolPhone');
             if(v.aftercareRequested==='true')required.push('aftercareOption');
             const branch=DB.branches.find(item=>item.id===v.branchId);
@@ -1382,7 +1385,6 @@ function formatDocumentSize(bytes) {
             const largeDocuments=documentInputs.filter(input=>input.files[0]?.size>8*1024*1024);
             if(largeDocuments.length){revealApplicationErrors(Object.fromEntries(largeDocuments.map(input=>[input.dataset.applicationDocument,['This file must be smaller than 8 MB.']])),'Choose smaller documents');return;}
             if(!branch){revealApplicationErrors({branchId:['Select a valid preferred branch.']},'Select a valid campus');return;}
-            const s=DB.schools[0];
             const button=event.currentTarget;button.disabled=true;button.textContent='Creating…';
             try{
               const created=await MobsieApi.mutate('/api/applications?tenantId='+encodeURIComponent(MobsieSession.tenantId),{method:'POST',body:JSON.stringify({
@@ -1399,7 +1401,7 @@ function formatDocumentSize(bytes) {
                 transportRequested:v.transportRequested==='true',transportRoute:v.transportRequested==='true'?v.transportRoute:'',
                 previousSchool:v.attendedPreschool==='true'?v.previousSchool:'',previousSchoolPhone:v.attendedPreschool==='true'?v.previousSchoolPhone:'',referralSource:v.referralSource,
                 attendedPreschool:v.attendedPreschool==='true',allergies:v.allergies,emergencyContactName:v.emergencyContactName,emergencyContactPhone:v.emergencyContactPhone,
-                feePayerFirstName:v.feePayerFirstName,feePayerLastName:v.feePayerLastName,feePayerTermsAccepted:true
+                feePayerFirstName:v.feePayerFirstName,feePayerLastName:v.feePayerLastName,feePayerEmail:v.feePayerEmail,feePayerPhone:v.feePayerPhone,feePayerTermsAccepted:true
               })});
               const uploadedDocuments=[];
               for(const input of documentInputs){const file=input.files[0];if(!file)continue;const mimeType=file.type==='image/png'?'image/png':file.type==='image/jpeg'||file.type==='image/jpg'?'image/jpeg':'application/pdf';const uploaded=await MobsieApi.mutate(`/api/applications/${encodeURIComponent(application.id)}/documents`,{method:'POST',headers:authHeaders,body:JSON.stringify({kind:input.dataset.applicationDocument,originalName:file.name,mimeType,fileData:await readApplicationFile(file)})});uploadedDocuments.push({id:uploaded.data.id,kind:input.dataset.applicationDocument,originalName:file.name,mimeType,reviewStatus:'PENDING'});}
@@ -1412,7 +1414,7 @@ function formatDocumentSize(bytes) {
                   aftercareOption:v.aftercareRequested==='true'?v.aftercareOption:'',transportRequested:v.transportRequested==='true',transportRoute:v.transportRequested==='true'?v.transportRoute:'',
                   previousSchool:v.attendedPreschool==='true'?v.previousSchool:'',previousSchoolPhone:v.attendedPreschool==='true'?v.previousSchoolPhone:'',referralSource:v.referralSource,attendedPreschool:v.attendedPreschool==='true',allergies:v.allergies,
                   emergencyContactName:v.emergencyContactName,emergencyContactPhone:v.emergencyContactPhone,feePayerFirstName:v.feePayerFirstName,
-                  feePayerLastName:v.feePayerLastName,feePayerTermsAccepted:true}});
+                  feePayerLastName:v.feePayerLastName,feePayerEmail:v.feePayerEmail,feePayerPhone:v.feePayerPhone,feePayerTermsAccepted:true}});
               DB.appCounts[0]++;DB.counters.pendingReview++;aState.tab='All';DB.log('Captured application',v.childName+' — '+branch.name,'ok');
               close();UI.toast('Complete application and documents saved to Neon');App.refresh();
             }catch(error){

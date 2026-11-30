@@ -22,10 +22,22 @@ export default apiHandler<Record<string, unknown>>(
                 p.preferred_start_date::text AS "preferredStartDate",
                 p.enrollment_type AS "enrollmentType",
                 COALESCE(p.aftercare_requested,false) AS "aftercareRequested",
+                first_invoice.id AS "firstInstallmentInvoiceId",
+                first_invoice.invoice_number AS "firstInstallmentInvoiceNumber",
+                first_invoice.amount_cents AS "firstInstallmentAmountCents",
+                first_invoice.due_on::text AS "firstInstallmentDueOn",
                 EXISTS(SELECT 1 FROM mobile_enrollments me WHERE me.application_id=a.id) AS "enrollmentComplete"
            FROM applications a
            JOIN application_preferences p ON p.application_id=a.id
            LEFT JOIN branches b ON b.id=p.branch_id
+           LEFT JOIN LATERAL (
+             SELECT i.id,i.invoice_number,i.amount_cents,i.due_on
+             FROM invoices i
+             WHERE i.application_id=a.id AND i.invoice_type='SCHOOL_FEES'
+               AND i.status<>'CANCELLED'
+             ORDER BY i.billing_period ASC,i.created_at ASC
+             LIMIT 1
+           ) first_invoice ON true
           WHERE a.tenant_id=$1
             AND a.parent_account_id=$2
             AND ($3::text IS NULL OR a.reference=$3)

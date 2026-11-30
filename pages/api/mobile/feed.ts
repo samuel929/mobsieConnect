@@ -5,6 +5,7 @@ import { getParentDailyActivities } from "@/server/dailyActivities";
 import { getParentEvents } from "@/server/parentScope";
 import { processDueScheduledNotificationsThrottled } from "@/server/scheduledNotifications";
 import { cached } from "@/server/cache";
+import { ensureMonthlySchoolFeeInvoicesThrottled } from "@/server/schoolFeeBilling";
 
 type ControlCentreStateRow = { state: Record<string, unknown> };
 
@@ -22,6 +23,7 @@ export default apiHandler<Record<string, unknown>>(
     // secure, tenant-scoped wake-up so due pushes are still delivered promptly
     // to every registered device without exposing the cron endpoint.
     await processDueScheduledNotificationsThrottled(parent.tenantId).catch(() => undefined);
+    await ensureMonthlySchoolFeeInvoicesThrottled(parent.tenantId).catch(() => undefined);
     const data = await cached(`mobile-feed:${parent.tenantId}:${parent.id}`, 5, async () => {
       const [
       students,

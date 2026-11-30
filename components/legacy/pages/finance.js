@@ -141,7 +141,7 @@ window.Pages=window.Pages||{};
       Pages.invoices._tid=UI.lastTableId();
       return `
         ${UI.pageHead('Invoices','Automated invoicing for every family, every month.',
-          `<button class="btn btn-primary" id="invNew">${MCIcon('plus')} New Invoice</button>`)}
+          `<button class="btn btn-primary" id="invZohoSync">${MCIcon('refresh')} Sync Zoho Invoices</button>`)}
         <div class="grid cards-4" style="margin-bottom:20px">
           ${UI.statCard({icon:'invoices',tint:'t-blue',label:'Issued This Month',value:F(issuedThisMonth.length),deltaHtml:`<span class="delta flat">${latestIssue?'last issued '+latestIssue.toLocaleDateString('en-ZA'):'no invoices issued'}</span>`})}
           ${UI.statCard({icon:'check',tint:'t-green',label:'Paid',value:paidRate+'%',deltaHtml:`<span class="delta flat">${F(paid.length)} of ${F(rows.length)} invoices</span>`})}
@@ -156,68 +156,24 @@ window.Pages=window.Pages||{};
     },
     mount(root){
       root.querySelector('#invQ').addEventListener('input',e=>UI.tableFilter(Pages.invoices._tid,e.target.value));
-      root.querySelector('#invNew').addEventListener('click',()=>{
-        const activeParents=DB.parents.filter(parent=>parent.status!=='Inactive');
-        const campuses=[...new Map(activeParents.filter(parent=>parent.branchId).map(parent=>[String(parent.branchId),{id:String(parent.branchId),name:parent.branch||'Not assigned'}])).values()]
-          .sort((a,b)=>a.name.localeCompare(b.name));
-        const campusOptions=[`<option value="">All campuses</option>`,...campuses.map(campus=>`<option value="${esc(campus.id)}">${esc(campus.name)}</option>`)].join('');
-        UI.modal({
-        title:'New Invoice',
-        body:`<div class="form-row">
-            <div class="field"><label>Campus</label><select data-f="campus">${campusOptions}</select></div>
-            <div class="field"><label>Class</label><select data-f="className"><option value="">All classes</option></select></div>
-          </div>
-          <div class="field"><label>Bill to</label><select data-f="parent"></select><small data-parent-count style="display:block;margin-top:6px;color:var(--ink-500)"></small></div>
-          <div class="field"><label>Description</label><input type="text" data-f="desc" placeholder="e.g. Aftercare — June"></div>
-          <div class="form-row">
-            <div class="field"><label>Amount (R)</label><input type="number" data-f="amount" placeholder="0.00"></div>
-            <div class="field"><label>Due date</label><input type="date" data-f="due" value="${new Date(Date.now()+30*86400000).toISOString().slice(0,10)}"></div>
-          </div>`,
-        foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Issue Invoice</button>`,
-        mount(r,close){
-          const campusSelect=r.querySelector('[data-f="campus"]');
-          const classSelect=r.querySelector('[data-f="className"]');
-          const parentSelect=r.querySelector('[data-f="parent"]');
-          const parentCount=r.querySelector('[data-parent-count]');
-          const comparable=value=>String(value||'').trim().toLowerCase().replace(/[_\s-]+/g,'');
-          const campusParents=()=>activeParents.filter(parent=>!campusSelect.value||String(parent.branchId)===campusSelect.value);
-          const updateParents=()=>{
-            const selectedClass=comparable(classSelect.value);
-            const matches=campusParents().filter(parent=>!selectedClass||(parent.classNames||[]).some(className=>comparable(className)===selectedClass));
-            parentSelect.innerHTML=matches.length
-              ? matches.map(parent=>`<option value="${esc(parent.id)}">${esc(parent.name)} — ${esc(parent.email||parent.branch||'')}</option>`).join('')
-              : '<option value="">No parents found for this class</option>';
-            parentSelect.disabled=!matches.length;
-            parentCount.textContent=matches.length===1?'1 parent available':matches.length+' parents available';
-          };
-          const updateClasses=()=>{
-            const previous=classSelect.value;
-            const classes=[...new Set(campusParents().flatMap(parent=>parent.classNames||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-            classSelect.innerHTML='<option value="">All classes</option>'+classes.map(className=>`<option value="${esc(className)}">${esc(className)}</option>`).join('');
-            if(classes.includes(previous)) classSelect.value=previous;
-            updateParents();
-          };
-          campusSelect.addEventListener('change',updateClasses);
-          classSelect.addEventListener('change',updateParents);
-          updateClasses();
-          r.querySelector('[data-x]').addEventListener('click',close);
-          r.querySelector('[data-s]').addEventListener('click',async()=>{
-            const v=UI.formVals(r);
-            const amt=Number(v.amount||0);
-            if(!amt||!v.desc){UI.toast('Description and amount are required','alert');return;}
-            const par=DB.parents.find(p=>p.id===v.parent);
-            if(!par){UI.toast('Select a parent','alert');return;}
-            try{
-              const response=await MobsieApi.mutate('/api/invoices',{method:'POST',body:JSON.stringify({parentAccountId:par.id,description:v.desc,amount:amt,dueOn:v.due})});
-              const invoice=response.data[0];
-              DB.invoices.unshift({dbId:invoice.id,id:invoice.invoiceNumber,parentAccountId:invoice.parentAccountId,parent:invoice.parentName,parentEmail:invoice.parentEmail||'',school:DB.SCHOOL_NAME,branch:invoice.branchName||'Not assigned',branchId:invoice.branchId||'',desc:invoice.description,amount:Number(invoice.amountCents||0)/100,issued:invoice.issuedOn,due:invoice.dueOn,status:'Due'});
-              DB.log('Issued invoice',par.name+' — '+R(amt),'info');
-              const email=response.meta?.integration?.email;
-              close();UI.toast(email?.sent?'Invoice emailed and app notification sent to '+par.name:'Invoice created, but Zoho email failed: '+(email?.error||'Unknown error'),email?.sent?undefined:'alert');App.refresh();
-            }catch(error){UI.toast(error.message||'Could not issue invoice','alert');}
-          });
+      root.querySelector('#invZohoSync').addEventListener('click',async event=>{
+        const button=event.currentTarget;
+        const original=button.innerHTML;
+        button.disabled=true;
+        button.innerHTML=`${MCIcon('refresh')} Syncing…`;
+        try{
+          const response=await MobsieApi.mutate('/api/integrations/zoho/status',{method:'POST'});
+          await MobsieApi.load();
+          UI.toast(response.data?.lastSyncError
+            ? `Zoho sync completed with a warning: ${response.data.lastSyncError}`
+            : 'Zoho invoices synchronised successfully');
+          App.refresh();
+        }catch(error){
+          UI.toast(error.message||'Could not synchronise Zoho invoices','alert');
+        }finally{
+          button.disabled=false;
+          button.innerHTML=original;
         }
-        });
       });
     }
   };
@@ -286,11 +242,9 @@ window.Pages=window.Pages||{};
       return `
         ${UI.pageHead('Discounts','Sibling, staff and promotional discounts across the platform.',
           `<button class="btn btn-primary" id="newDisc">${MCIcon('plus')} Create Discount</button>`)}
-        <div class="grid cards-4" style="margin-bottom:20px">
+        <div class="grid cards-2" style="margin-bottom:20px">
           ${UI.statCard({icon:'discounts',tint:'t-orange',label:'Active Discounts',value:String(DB.discounts.filter(d=>d.status==='Active').length),deltaHtml:`<span class="delta flat">across all campuses</span>`})}
-          ${UI.statCard({icon:'parents',tint:'t-purple',label:'Families Benefiting',value:F(DB.discounts.reduce((a,d)=>a+d.uses,0)),deltaHtml:UI.delta(6,'up','this term')})}
-          ${UI.statCard({icon:'wallet',tint:'t-amber',label:'Value This Month',value:'R38,400',deltaHtml:`<span class="delta flat">2.1% of revenue</span>`})}
-          ${UI.statCard({icon:'creditUp',tint:'t-green',label:'Retention Impact',value:'+3.8%',deltaHtml:`<span class="delta flat">discounted vs not</span>`})}
+          ${UI.statCard({icon:'parents',tint:'t-purple',label:'Recorded Uses',value:F(DB.discounts.reduce((a,d)=>a+Number(d.uses||0),0)),deltaHtml:`<span class="delta flat">from saved discount records</span>`})}
         </div>
         <div class="card"><div class="card-head"><div><h3>Discount codes</h3></div></div>
           <div class="card-body" style="padding:0;padding-top:8px">${tbl}</div></div>`;

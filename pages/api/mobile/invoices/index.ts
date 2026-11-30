@@ -6,6 +6,8 @@ export default apiHandler<Record<string, unknown>[]>({ methods: ["GET"], auth: f
   const parent = await getParent(req);
   const result = await query<Record<string, unknown>>(
     `SELECT i.id,i.invoice_number AS "invoiceNumber",i.description,
+       i.application_id AS "applicationId",i.invoice_type AS "invoiceType",
+       i.billing_period::text AS "billingPeriod",
        i.amount_cents AS "amountCents",i.issued_on::text AS "issuedOn",i.due_on::text AS "dueOn",
        CASE WHEN i.status='DUE' AND i.due_on<current_date THEN 'OVERDUE' ELSE i.status END AS status,
        i.paid_at::text AS "paidAt",i.created_at::text AS "createdAt",b.name AS "branchName"
