@@ -114,7 +114,7 @@ window.Pages=window.Pages||{};
               <tr><td class="cell-main">Total</td><td class="num cell-main">${R(inv.amount)}</td></tr>
             </tbody></table>`,
           foot:`<button class="btn btn-ghost" id="invPdf">${MCIcon('download')} PDF</button>
-                <button class="btn btn-ghost" id="invResend">${MCIcon('campaigns')} Resend</button>
+                <button class="btn btn-ghost" id="invResend">${MCIcon('campaigns')} Send Email</button>
                 ${inv.status!=='Paid'?`<button class="btn btn-green" id="invPaid">${MCIcon('check')} Mark Paid</button>`:''}`,
           mount(root,close){
             root.querySelector('#invPdf').addEventListener('click',()=>{window.location.href='/api/invoices/'+encodeURIComponent(inv.dbId)+'/pdf';});
