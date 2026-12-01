@@ -2,10 +2,70 @@
 window.Pages=window.Pages||{};
 (function(){
   const esc=UI.esc, F=DB.fmtN;
+  let galleryFilter='All';
+  const galleryCategories=['All','Classroom','Events','Sports'];
+
+  function albumCategory(album){
+    const raw=String(album?.category||album?.albumCategory||'').trim().toLowerCase();
+    if(/sport|pool|swim/.test(raw))return 'Sports';
+    if(/class|classroom|lesson|chess/.test(raw))return 'Classroom';
+    if(/event/.test(raw))return 'Events';
+    const searchable=String(album?.name||'').toLowerCase();
+    if(/sport|pool|swim/.test(searchable))return 'Sports';
+    if(/class|classroom|lesson|chess/.test(searchable))return 'Classroom';
+    return 'Events';
+  }
+
+  function albumPhotos(album){
+    const images=Array.isArray(album?.images)?album.images.filter(image=>image&&(image.url||image.imageUrl)):[];
+    if(images.length)return images.map(image=>({url:image.url||image.imageUrl,publicId:image.publicId||''}));
+    return album?.imageUrl?[{url:album.imageUrl,publicId:album.publicId||''}]:[];
+  }
+  function syncAlbum(album,images){
+    album.images=images;
+    album.count=images.length;
+    album.imageUrl=images[0]?.url||'';
+    album.publicId=images[0]?.publicId||'';
+  }
+  function imageExtension(url,mimeType=''){
+    const fromMime={'image/jpeg':'jpg','image/jpg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[mimeType.toLowerCase()];
+    if(fromMime)return fromMime;
+    try{
+      const match=new URL(url,window.location.href).pathname.match(/\.([a-z0-9]{2,5})$/i);
+      if(match&&['jpg','jpeg','png','webp','gif'].includes(match[1].toLowerCase()))return match[1].toLowerCase()==='jpeg'?'jpg':match[1].toLowerCase();
+    }catch(_error){}
+    return 'jpg';
+  }
+  async function downloadGalleryImage(photo,albumName,index=0){
+    const safeName=String(albumName||'gallery-image').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase()||'gallery-image';
+    try{
+      const response=await fetch(photo.url,{credentials:'omit'});
+      if(!response.ok)throw new Error('Image request failed');
+      const blob=await response.blob();
+      if(!blob.type.startsWith('image/'))throw new Error('The gallery file is not an image');
+      const objectUrl=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=objectUrl;
+      link.download=`${safeName}-${index+1}.${imageExtension(photo.url,blob.type)}`;
+      document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+    }catch(error){
+      // Older externally hosted images may not permit cross-origin blob reads.
+      // Open the actual image rather than falling back to a CSV manifest.
+      const link=document.createElement('a');
+      link.href=photo.url;
+      link.target='_blank';
+      link.rel='noopener';
+      link.download=`${safeName}-${index+1}.${imageExtension(photo.url)}`;
+      document.body.appendChild(link);link.click();link.remove();
+      UI.toast('The image was opened for download');
+    }
+  }
 
   // Decorative album art — layered SVG, no external images
   function albumArt(a,seed){
-    if(a.imageUrl) return `<img class="g-art" src="${esc(a.imageUrl)}" alt="${esc(a.name)}" style="width:100%;height:100%;display:block;object-fit:cover">`;
+    const cover=albumPhotos(a)[0]?.url;
+    if(cover) return `<img class="g-art" src="${esc(cover)}" alt="${esc(a.name)}" style="width:100%;height:100%;display:block;object-fit:cover">`;
     return `<svg class="g-art" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
       <defs><linearGradient id="ga${seed}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="${a.hue2}"/><stop offset="1" stop-color="${a.hue1}"/></linearGradient></defs>
@@ -20,9 +80,10 @@ window.Pages=window.Pages||{};
   Pages.gallery={
     render(){
       const b=App.branchObj();
-      const liveAlbums=(DB.albums||[]).filter(album=>album&&(album.imageUrl||album.publicId));
-      const rows=b?liveAlbums.filter(a=>a.branch===b.name):liveAlbums;
-      const totalPhotos=liveAlbums.reduce((total,album)=>total+Math.max(0,Number(album.count)||0),0);
+      const liveAlbums=(DB.albums||[]).filter(album=>album&&albumPhotos(album).length);
+      const campusRows=b?liveAlbums.filter(a=>a.branch===b.name||a.branch==='All campuses'):liveAlbums;
+      const rows=galleryFilter==='All'?campusRows:campusRows.filter(album=>albumCategory(album)===galleryFilter);
+      const totalPhotos=liveAlbums.reduce((total,album)=>total+albumPhotos(album).length,0);
       const campusCount=new Set(liveAlbums.map(album=>album.branch).filter(Boolean)).size;
       return `
         ${UI.pageHead('Gallery','Class and event photo albums — parents only ever see their own child\'s classes.',
@@ -31,16 +92,19 @@ window.Pages=window.Pages||{};
           ${UI.statCard({icon:'gallery',tint:'t-orange',label:'Uploaded Photos',value:F(totalPhotos),deltaHtml:`<span class="delta flat">stored gallery uploads</span>`})}
           ${UI.statCard({icon:'media',tint:'t-purple',label:'Albums',value:F(liveAlbums.length),deltaHtml:`<span class="delta flat">across ${F(campusCount)} ${campusCount===1?'campus':'campuses'}</span>`})}
         </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px" role="tablist" aria-label="Filter gallery albums">
+          ${galleryCategories.map(category=>`<button type="button" class="btn ${galleryFilter===category?'btn-primary':'btn-ghost'}" data-gallery-filter="${category}" role="tab" aria-selected="${galleryFilter===category}" style="border-radius:999px;min-width:110px">${category}</button>`).join('')}
+        </div>
         <div class="gallery-grid">${rows.map(a=>{const i=DB.albums.indexOf(a);return `
           <div class="g-item" data-album="${i}">
             ${albumArt(a,i+3)}
-            <div class="g-actions" aria-label="Picture actions">
-              <button type="button" class="g-action" data-picture-edit="${i}" title="Edit picture">${MCIcon('edit')}<span>Edit</span></button>
-              <button type="button" class="g-action" data-picture-rename="${i}" title="Rename picture">${MCIcon('file')}<span>Rename</span></button>
-              <button type="button" class="g-action danger" data-picture-delete="${i}" title="Delete picture">${MCIcon('trash')}<span>Delete</span></button>
+            <div class="g-actions" aria-label="Album actions">
+              <button type="button" class="g-action" data-picture-edit="${i}" title="Edit album">${MCIcon('edit')}<span>Edit</span></button>
+              <button type="button" class="g-action" data-picture-rename="${i}" title="Rename album">${MCIcon('file')}<span>Rename</span></button>
+              <button type="button" class="g-action danger" data-picture-delete="${i}" title="Delete album">${MCIcon('trash')}<span>Delete</span></button>
             </div>
             <div class="g-cap"><div class="g-nm">${esc(a.name)}</div>
-            <div class="g-sub">${esc(a.branch)} · ${a.count} photos · ${a.date}</div></div>
+            <div class="g-sub">${esc(a.branch)} · ${albumPhotos(a).length} ${albumPhotos(a).length===1?'photo':'photos'} · ${a.date}</div></div>
           </div>`;}).join('')}
         </div>`;
     },
@@ -57,46 +121,53 @@ window.Pages=window.Pages||{};
         reader.readAsDataURL(file);
       });
 
+      root.querySelectorAll('[data-gallery-filter]').forEach(button=>button.addEventListener('click',()=>{
+        galleryFilter=button.dataset.galleryFilter||'All';
+        App.refresh();
+      }));
+
       root.querySelectorAll('[data-picture-edit]').forEach(button=>button.addEventListener('click',(event)=>{
         event.stopPropagation();
         const index=Number(button.dataset.pictureEdit);
         const picture=DB.albums[index];
         if(!picture)return;
         UI.modal({
-          title:'Edit Picture',
-          body:`<div class="field"><label>Picture title</label><input type="text" data-f="name" value="${esc(picture.name)}"></div>
+          title:'Edit Album',
+          body:`<div class="field"><label>Album title</label><input type="text" data-f="name" value="${esc(picture.name)}"></div>
             <div class="form-row">
-              <div class="field"><label>Campus</label><select data-f="branch">${DB.liveBranches().map(branch=>`<option${branch.name===picture.branch?' selected':''}>${esc(branch.name)}</option>`).join('')}</select></div>
-              <div class="field"><label>Photo count</label><input type="number" min="1" data-f="count" value="${Number(picture.count)||1}"></div>
+              <div class="field"><label>Campus</label><select data-f="branch"><option${picture.branch==='All campuses'?' selected':''}>All campuses</option>${DB.liveBranches().map(branch=>`<option${branch.name===picture.branch?' selected':''}>${esc(branch.name)}</option>`).join('')}</select></div>
+              <div class="field"><label>Category</label><select data-f="category">${galleryCategories.slice(1).map(category=>`<option${albumCategory(picture)===category?' selected':''}>${category}</option>`).join('')}</select></div>
             </div>
+            <div class="field"><label>Photos</label><input type="text" value="${albumPhotos(picture).length} uploaded" readonly></div>
             <div class="field"><label>Uploaded date</label><input type="text" data-f="date" value="${esc(picture.date||'')}" placeholder="e.g. 22 Oct 2026"></div>
-            <div class="field"><label>Replace picture <span class="muted">(optional)</span></label><label class="file-picker">${MCIcon('upload')}<strong>Choose a new picture</strong><span data-edit-file-name>PNG, JPG or WebP, up to 8 MB</span><input type="file" data-edit-image accept="image/png,image/jpeg,image/webp"></label></div>`,
+            <div class="field"><label>Add photos <span class="muted">(optional)</span></label><label class="file-picker">${MCIcon('upload')}<strong>Choose one or more photos</strong><span data-edit-file-name>PNG, JPG or WebP, up to 8 MB each</span><input type="file" data-edit-image multiple accept="image/png,image/jpeg,image/webp"></label></div>`,
           foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Save changes</button>`,
           mount(modal,close){
             modal.querySelector('[data-x]').addEventListener('click',close);
             const imageInput=modal.querySelector('[data-edit-image]');
-            imageInput.addEventListener('change',()=>{modal.querySelector('[data-edit-file-name]').textContent=imageInput.files[0]?.name||'PNG, JPG or WebP, up to 8 MB';});
+            imageInput.addEventListener('change',()=>{const count=imageInput.files.length;modal.querySelector('[data-edit-file-name]').textContent=count?`${count} ${count===1?'photo':'photos'} selected`:'PNG, JPG or WebP, up to 8 MB each';});
             modal.querySelector('[data-s]').addEventListener('click',async()=>{
               const values=UI.formVals(modal);
-              const replacement=imageInput.files[0];
-              if(!values.name.trim()){UI.toast('Picture title is required','alert');return;}
-              if(replacement&&replacement.size>8*1024*1024){UI.toast('Gallery pictures must be smaller than 8 MB','alert');return;}
+              const additions=Array.from(imageInput.files||[]);
+              if(!values.name.trim()){UI.toast('Album title is required','alert');return;}
+              if(additions.some(file=>file.size>8*1024*1024)){UI.toast('Each gallery photo must be smaller than 8 MB','alert');return;}
               const saveButton=modal.querySelector('[data-s]');
               saveButton.disabled=true;
               saveButton.textContent='Saving…';
               try{
-                let uploaded=null;
-                if(replacement){
-                  uploaded=await MobsieApi.mutate('/api/uploads',{method:'POST',body:JSON.stringify({fileData:await fileToDataUrl(replacement),originalName:replacement.name,purpose:'gallery'})});
+                const uploaded=[];
+                for(const file of additions){
+                  const result=await MobsieApi.mutate('/api/uploads',{method:'POST',body:JSON.stringify({fileData:await fileToDataUrl(file),originalName:file.name,purpose:'gallery'})});
+                  uploaded.push({url:result.data.url,publicId:result.data.publicId});
                 }
                 Object.assign(picture,{
                   name:values.name.trim(),branch:values.branch,
-                  count:Math.max(1,Number(values.count)||1),date:values.date.trim(),
-                  ...(uploaded?{imageUrl:uploaded.data.url,publicId:uploaded.data.publicId}:{}),
+                  date:values.date.trim(),category:values.category,
                 });
-                DB.log('Edited gallery picture',picture.name+' — '+picture.branch,'ok');
+                syncAlbum(picture,[...albumPhotos(picture),...uploaded]);
+                DB.log('Edited gallery album',picture.name+' — '+picture.branch,'ok');
                 close();
-                savePictureChange('Picture changes saved');
+                savePictureChange('Album changes saved');
               }catch(error){
                 saveButton.disabled=false;
                 saveButton.textContent='Save changes';
@@ -113,19 +184,19 @@ window.Pages=window.Pages||{};
         const picture=DB.albums[index];
         if(!picture)return;
         UI.modal({
-          title:'Rename Picture',
-          body:`<div class="field"><label>New picture name</label><input type="text" data-f="name" value="${esc(picture.name)}" autofocus></div>`,
+          title:'Rename Album',
+          body:`<div class="field"><label>New album name</label><input type="text" data-f="name" value="${esc(picture.name)}" autofocus></div>`,
           foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>Rename</button>`,
           mount(modal,close){
             modal.querySelector('[data-x]').addEventListener('click',close);
             modal.querySelector('[data-s]').addEventListener('click',()=>{
               const name=String(UI.formVals(modal).name||'').trim();
-              if(!name){UI.toast('Enter a picture name','alert');return;}
+              if(!name){UI.toast('Enter an album name','alert');return;}
               const previousName=picture.name;
               picture.name=name;
-              DB.log('Renamed gallery picture',previousName+' → '+name,'ok');
+              DB.log('Renamed gallery album',previousName+' → '+name,'ok');
               close();
-              savePictureChange('Picture renamed');
+              savePictureChange('Album renamed');
             });
           }
         });
@@ -137,16 +208,16 @@ window.Pages=window.Pages||{};
         const picture=DB.albums[index];
         if(!picture)return;
         UI.modal({
-          title:'Delete Picture',
-          body:`<p>Delete <strong>${esc(picture.name)}</strong> from the gallery?</p><p class="small muted">Parents will no longer be able to view this picture. This action cannot be undone.</p>`,
-          foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-danger" data-s>${MCIcon('trash')} Delete picture</button>`,
+          title:'Delete Album',
+          body:`<p>Delete the <strong>${esc(picture.name)}</strong> album and all ${albumPhotos(picture).length} photos?</p><p class="small muted">Parents will no longer be able to view this album. This action cannot be undone.</p>`,
+          foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-danger" data-s>${MCIcon('trash')} Delete album</button>`,
           mount(modal,close){
             modal.querySelector('[data-x]').addEventListener('click',close);
             modal.querySelector('[data-s]').addEventListener('click',()=>{
               const removed=DB.albums.splice(index,1)[0];
-              DB.log('Deleted gallery picture',removed.name+' — '+removed.branch,'warn');
+              DB.log('Deleted gallery album',removed.name+' — '+removed.branch,'warn');
               close();
-              savePictureChange('Picture deleted');
+              savePictureChange('Album deleted');
             });
           }
         });
@@ -155,26 +226,77 @@ window.Pages=window.Pages||{};
       root.querySelectorAll('[data-album]').forEach(el=>el.addEventListener('click',(event)=>{
         if(event.target.closest('.g-actions'))return;
         const a=DB.albums[+el.dataset.album];
+        const photos=albumPhotos(a);
         UI.drawer({
           title:a.name,
           body:`
             <div style="border-radius:16px;overflow:hidden;position:relative;aspect-ratio:16/9;margin-bottom:18px">${albumArt(a,+el.dataset.album+3)}</div>
-            ${UI.dl([['School',esc(a.school)],['Branch',esc(a.branch)],['Photos',String(a.count)],['Uploaded',esc(a.date)],['Visibility','Parents of tagged classes'],['Approved by','Branch principal']])}
+            ${UI.dl([['School',esc(a.school)],['Branch',esc(a.branch)],['Photos',String(photos.length)],['Uploaded',esc(a.date)],['Visibility','Parents of tagged classes'],['Approved by','Branch principal']])}
             <div class="divider"></div>
-            <div class="grid cards-3" style="gap:8px">${Array.from({length:6},(_,i)=>`
-              <div style="border-radius:12px;overflow:hidden;aspect-ratio:1;position:relative">${albumArt(a,i*7+2)}</div>`).join('')}</div>`,
+            <div class="grid cards-3" style="gap:8px">${photos.map((photo,i)=>`
+              <div style="border-radius:12px;overflow:hidden;aspect-ratio:1;position:relative">
+                <img src="${esc(photo.url)}" alt="${esc(a.name)} photo ${i+1}" style="width:100%;height:100%;object-fit:cover">
+                <button type="button" class="icon-btn" data-album-photo-delete="${i}" aria-label="Delete photo ${i+1}" title="Delete this image" style="position:absolute;right:8px;top:8px;background:rgba(17,24,39,.82);color:#fff;border-color:rgba(255,255,255,.3)">${MCIcon('trash')}</button>
+              </div>`).join('')}</div>`,
           foot:`<button class="btn btn-ghost" id="albDl">${MCIcon('download')} Download</button>
                 <button class="btn btn-primary" id="albShare">${MCIcon('campaigns')} Share to Parents</button>`,
           mount(r,close){
-            r.querySelector('#albDl').addEventListener('click',()=>{
-              UI.downloadCSV(a.name.replace(/[^\w]+/g,'-').toLowerCase()+'-album.csv',
-                ['Album','Branch','Photo count','Uploaded','Visibility'],
-                [[a.name,a.branch,a.count,a.date,'Parents of tagged classes']]);
-              UI.toast('Album manifest downloaded');
+            r.querySelectorAll('[data-album-photo-delete]').forEach(button=>button.addEventListener('click',()=>{
+              const photoIndex=Number(button.dataset.albumPhotoDelete);
+              const photo=albumPhotos(a)[photoIndex];
+              if(!photo)return;
+              UI.modal({
+                title:'Delete Image',
+                body:`<p>Delete this image from <strong>${esc(a.name)}</strong>?</p><p class="small muted">Parents will no longer see this image. This action cannot be undone.</p>`,
+                foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-danger" data-s>${MCIcon('trash')} Delete image</button>`,
+                mount(modal,closeConfirm){
+                  modal.querySelector('[data-x]').addEventListener('click',closeConfirm);
+                  modal.querySelector('[data-s]').addEventListener('click',async()=>{
+                    const deleteButton=modal.querySelector('[data-s]');
+                    deleteButton.disabled=true;
+                    deleteButton.textContent='Deleting…';
+                    try{
+                      if(photo.publicId)await MobsieApi.mutate('/api/uploads',{method:'DELETE',body:JSON.stringify({publicId:photo.publicId})});
+                      const remaining=albumPhotos(a).filter((_,index)=>index!==photoIndex);
+                      if(remaining.length){
+                        syncAlbum(a,remaining);
+                        DB.log('Deleted gallery image',a.name+' — '+a.branch,'warn');
+                      }else{
+                        const albumIndex=DB.albums.indexOf(a);
+                        if(albumIndex>=0)DB.albums.splice(albumIndex,1);
+                        DB.log('Deleted empty gallery album',a.name+' — '+a.branch,'warn');
+                      }
+                      DB.save();
+                      closeConfirm();close();
+                      UI.toast(remaining.length?'Image deleted':'Image deleted and empty album removed');
+                      App.refresh();
+                    }catch(error){
+                      deleteButton.disabled=false;
+                      deleteButton.textContent='Delete image';
+                      UI.toast(error.message||'Image could not be deleted','alert');
+                    }
+                  });
+                }
+              });
+            }));
+            r.querySelector('#albDl').addEventListener('click',async()=>{
+              const photo=albumPhotos(a)[0];
+              if(!photo){UI.toast('This album does not contain an image','alert');return;}
+              const downloadButton=r.querySelector('#albDl');
+              downloadButton.disabled=true;
+              try{
+                await downloadGalleryImage(photo,a.name,0);
+                UI.toast('Image downloaded');
+              }finally{
+                downloadButton.disabled=false;
+              }
             });
             r.querySelector('#albShare').addEventListener('click',()=>{
+              const audienceSize=a.branch==='All campuses'
+                ?DB.liveBranches().reduce((total,branch)=>total+(Number(branch.students)||0),0)
+                :(DB.branches.find(x=>x.name===a.branch)||{students:180}).students;
               DB.pushLog.unshift({title:'New gallery album: '+a.name+' 📸',audience:a.branch,time:'Just now',
-                delivered:Math.round((DB.branches.find(x=>x.name===a.branch)||{students:180}).students*0.78),
+                delivered:Math.round(audienceSize*0.78),
                 opened:0,status:'Delivered'});
               DB.log('Shared album',a.name+' — '+a.branch,'ok');
               close();UI.toast('Album shared — parents got a push notification');App.refresh();
@@ -186,32 +308,35 @@ window.Pages=window.Pages||{};
         title:'Upload Album',
         body:`<div class="field"><label>Album name</label><input type="text" data-f="name" placeholder="e.g. Heritage Day 2026"></div>
           <div class="form-row">
-            <div class="field"><label>Campus</label><select data-f="branch">${DB.liveBranches().map(b=>`<option>${UI.esc(b.name)}</option>`).join('')}</select></div>
-            <div class="field"><label>Photos</label><input type="number" data-f="count" value="1" readonly></div>
+            <div class="field"><label>Campus</label><select data-f="branch"><option>All campuses</option>${DB.liveBranches().map(b=>`<option>${UI.esc(b.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>Category</label><select data-f="category"><option>Classroom</option><option>Events</option><option>Sports</option></select></div>
           </div>
-          <div class="field"><label>Album cover photo</label><label class="file-picker">${MCIcon('upload')}<strong>Choose a gallery photo</strong><span data-file-name>PNG or JPG, up to 8 MB</span><input type="file" data-f="image" accept="image/png,image/jpeg,image/webp"></label></div>
+          <div class="field"><label>Album photos</label><label class="file-picker">${MCIcon('upload')}<strong>Choose multiple gallery photos</strong><span data-file-name>PNG, JPG or WebP, up to 8 MB each</span><input type="file" data-f="image" multiple accept="image/png,image/jpeg,image/webp"></label></div>
           <p class="small muted">Photos go to the campus principal for approval before parents see them.</p>`,
         foot:`<button class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" data-s>${MCIcon('upload')} Upload</button>`,
         mount(r,close){
           r.querySelector('[data-x]').addEventListener('click',close);
           const imageInput=r.querySelector('[data-f="image"]');
-          imageInput.addEventListener('change',()=>{r.querySelector('[data-file-name]').textContent=imageInput.files[0]?.name||'PNG or JPG, up to 8 MB';});
+          imageInput.addEventListener('change',()=>{const count=imageInput.files.length;r.querySelector('[data-file-name]').textContent=count?`${count} ${count===1?'photo':'photos'} selected`:'PNG, JPG or WebP, up to 8 MB each';});
           r.querySelector('[data-s]').addEventListener('click',async()=>{
             const v=UI.formVals(r);
-            const file=imageInput.files[0];
-            if(!v.name||!file){UI.toast('Album name and photo are required','alert');return;}
-            if(file.size>8*1024*1024){UI.toast('Gallery photos must be smaller than 8 MB','alert');return;}
+            const files=Array.from(imageInput.files||[]);
+            if(!v.name||!files.length){UI.toast('Album name and at least one photo are required','alert');return;}
+            if(files.some(file=>file.size>8*1024*1024)){UI.toast('Each gallery photo must be smaller than 8 MB','alert');return;}
             const hues=[['#F97316','#FDBA74'],['#16A34A','#86EFAC'],['#7C3AED','#C4B5FD'],['#2563EB','#93C5FD'],['#0D9488','#5EEAD4'],['#DB2777','#F9A8D4']];
             const h=hues[v.name.length%hues.length];
             try{
-              const fileData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
-              const response=await MobsieApi.mutate('/api/uploads',{method:'POST',body:JSON.stringify({fileData,originalName:file.name,purpose:'gallery'})});
-              DB.albums.unshift({name:v.name,school:DB.SCHOOL_NAME,branch:v.branch,count:1,
+              const uploaded=[];
+              for(const file of files){
+                const response=await MobsieApi.mutate('/api/uploads',{method:'POST',body:JSON.stringify({fileData:await fileToDataUrl(file),originalName:file.name,purpose:'gallery'})});
+                uploaded.push({url:response.data.url,publicId:response.data.publicId});
+              }
+              DB.albums.unshift({name:v.name,school:DB.SCHOOL_NAME,branch:v.branch,category:v.category,count:uploaded.length,images:uploaded,
                 date:new Date().toLocaleDateString('en-ZA'),hue1:h[0],hue2:h[1],
-                imageUrl:response.data.url,publicId:response.data.publicId});
+                imageUrl:uploaded[0].url,publicId:uploaded[0].publicId});
               DB.log('Uploaded album',v.name+' — '+v.branch,'ok');
               DB.save();
-              close();UI.toast('Album saved to Neon with its Cloudinary photo');App.refresh();
+              close();UI.toast(`${uploaded.length} ${uploaded.length===1?'photo':'photos'} saved in the album`);App.refresh();
             }catch(error){UI.toast(error.message,'alert');}
           });
         }

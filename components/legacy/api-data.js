@@ -259,7 +259,7 @@
         role:account.dashboardRoleName||(account.role==='PRINCIPAL'?'Principal':'Teacher'),roleValue:account.role,
         dashboardRoleId:account.dashboardRoleId||'',roleColor:account.dashboardRoleColor||'',
         branchId:account.branchId||'',teamMemberId:account.teamMemberId||'',className:stageLabel(account.className),classNames:(account.classNames||[account.className]).filter(Boolean).map(stageLabel),
-        scope:[account.branchName,...(account.classNames||[account.className]).filter(Boolean).map(stageLabel)].filter(Boolean).join(' · ')||'Entire school group',
+        scope:[account.branchName,...(account.classNames||[account.className]).filter(Boolean).map(stageLabel)].filter(Boolean).join(' · ')||'All campuses',
         last:account.lastLoginAt?new Date(account.lastLoginAt).toLocaleString('en-ZA'):'Never',
         status:account.isActive?'Active':'Suspended',
       }));

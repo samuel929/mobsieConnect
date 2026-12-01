@@ -51,8 +51,12 @@ export default apiHandler<DeletedUser>(
           if (!role.rows[0]) throw new AppError(422, "ROLE_NOT_FOUND", "Select a valid dashboard role.");
           const policy = dashboardRoleAccessPolicy(role.rows[0].name);
           if (policy.isGlobal) input.branchId = null;
-          const requestedBranch = Object.prototype.hasOwnProperty.call(input, "branchId") ? input.branchId : undefined;
-          const effectiveBranch = policy.isGlobal ? null : (requestedBranch ?? (await client.query<{ branchId: string | null }>("SELECT branch_id AS \"branchId\" FROM users WHERE id=$1", [id])).rows[0]?.branchId ?? null);
+          const hasRequestedBranch = Object.prototype.hasOwnProperty.call(input, "branchId");
+          const requestedBranch = hasRequestedBranch ? input.branchId ?? null : undefined;
+          const currentBranch = hasRequestedBranch
+            ? null
+            : (await client.query<{ branchId: string | null }>("SELECT branch_id AS \"branchId\" FROM users WHERE id=$1", [id])).rows[0]?.branchId ?? null;
+          const effectiveBranch = policy.isGlobal ? null : (hasRequestedBranch ? requestedBranch! : currentBranch);
           if (policy.requiresBranch && !effectiveBranch) {
             throw new AppError(422, "CAMPUS_SCOPE_REQUIRED", `${role.rows[0].name} access must be assigned to a campus.`);
           }

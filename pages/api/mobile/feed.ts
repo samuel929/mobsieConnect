@@ -152,6 +152,16 @@ export default apiHandler<Record<string, unknown>>(
               ORDER BY n.published_at DESC LIMIT 100`,[parent.tenantId,parent.id]),
     ]);
       const state = controlCentre.rows[0]?.state;
+      const parentBranchNames = new Set(
+        [...students.rows, ...applications.rows]
+          .map((record) => String((record as { branchName?: string }).branchName ?? "").trim().toLowerCase())
+          .filter(Boolean),
+      );
+      const gallery = listFromState(state, "albums").filter((album) => {
+        if (!album || typeof album !== "object") return false;
+        const branch = String((album as { branch?: string }).branch ?? "").trim().toLowerCase();
+        return branch === "all campuses" || branch === "all campus" || parentBranchNames.has(branch);
+      });
       return {
         applications: applications.rows, students: students.rows, events,
         notifications: notifications.rows, forms: forms.rows, dailyActivities,
@@ -160,7 +170,7 @@ export default apiHandler<Record<string, unknown>>(
         messages: messages.rows,
         homework: listFromState(state, "homeworkList"),
         newsletters: newsletters.rows,
-        gallery: listFromState(state, "albums"),
+        gallery,
       };
     });
     res.status(200).json({ ok: true, data });
