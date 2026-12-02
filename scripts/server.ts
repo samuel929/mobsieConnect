@@ -57,12 +57,23 @@ server.on("upgrade", (request, socket, head) => {
 
 server.listen(port, hostname, () => {
   console.log(`Mobsie Connect ready on http://${hostname}:${port}`);
-  const processScheduledPush = () => fetch(`http://127.0.0.1:${port}/api/internal/process-scheduled-notifications`, {
-    method: "POST",
-    headers: process.env.CRON_SECRET ? { Authorization: `Bearer ${process.env.CRON_SECRET}` } : undefined,
-  }).catch((error) => console.error("Scheduled push processing failed", error));
-  setTimeout(processScheduledPush, 5_000);
-  setInterval(processScheduledPush, 60_000).unref();
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return;
+  const processScheduledPush = async () => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/internal/process-scheduled-notifications/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      await response.body?.cancel();
+      if (!response.ok) console.warn(`Scheduled jobs returned HTTP ${response.status}. Retrying at the next run.`);
+    } catch (error) {
+      console.warn("Scheduled jobs could not reach the server", error instanceof Error ? error.message : error);
+    } finally {
+      if (server.listening) setTimeout(processScheduledPush, 60_000).unref();
+    }
+  };
+  setTimeout(processScheduledPush, 5_000).unref();
 });
 }
 
