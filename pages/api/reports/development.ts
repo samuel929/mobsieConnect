@@ -12,6 +12,22 @@ export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL
     const staff = user!;
     await requireDashboardPermission(staff, "Reports & analytics");
     const scope = await requireTeacherScope(staff);
+    if (req.method === "GET" && req.query.history === "1") {
+      const { rows } = await query<Omit<Learner, "dateOfBirth"> & {
+        year: number; term: number; teacherName: string; savedAt: string;
+      }>(`
+        SELECT s.id,s.name,s.grade,s.class_name AS "className",b.name AS "branchName",
+               r.year,r.term,
+               r.teacher_name AS "teacherName",r.updated_at::text AS "savedAt"
+          FROM development_reports r
+          JOIN students s ON s.id=r.student_id AND s.tenant_id=r.tenant_id
+          JOIN branches b ON b.id=s.branch_id
+         WHERE r.tenant_id=$1 AND ($2::uuid IS NULL OR s.branch_id=$2)
+         ORDER BY r.updated_at DESC,r.year DESC,r.term DESC,s.id
+      `, [staff.tenantId, scope?.branchId ?? staff.branchId ?? null]);
+      res.status(200).json({ ok: true, data: rows.filter((row) => teacherCanAccessClass(scope, row.grade, row.className)) });
+      return;
+    }
     const input = req.method === "PUT" ? reportInput.parse(req.body) : null;
     const { year, term } = input ?? reportPeriod.parse(req.query);
     const { rows } = await query<Learner>(`
