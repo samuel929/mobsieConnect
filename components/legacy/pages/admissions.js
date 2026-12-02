@@ -1,3 +1,5 @@
+import { stageLabel } from '../stage-label';
+
 /* Mobsie Connect — Admissions: Applications, Interviews, Waiting List */
 window.Pages=window.Pages||{};
 (function(){
@@ -643,7 +645,7 @@ window.Pages=window.Pages||{};
 
           <div class="muted small">
             ${isDeregisteredRecord ? 'Historical enrolment record' : 'Applying for'}
-            ${esc(detail?.currentGrade || a.grade || '')}
+            ${esc(stageLabel(detail?.currentGrade || a.grade))}
             · ${esc(a.school || DB.SCHOOL_NAME || '')}
           </div>
         </div>
@@ -703,7 +705,7 @@ window.Pages=window.Pages||{};
         ['ID / passport number', shown(detail?.childIdNumber)],
         ['Date of birth', shown(detail?.childDateOfBirth || deregistration?.dateOfBirth)],
         ['Gender', shown(detail?.childGender || deregistration?.gender)],
-        ['Current grade', shown(detail?.currentGrade || a.grade)],
+        ['Current grade', shown(stageLabel(detail?.currentGrade || a.grade))],
       ])}
 
       <div style="margin-top:10px">
@@ -1344,7 +1346,7 @@ function formatDocumentSize(bytes) {
             const finalMonthly=price.monthly+(aftercare?.monthly||0)+(transport?.[1]||0);
             const registrationWaived=field('applicationType').value==='REREGISTRATION';
             const grade=schoolType==='PRIVATE_PRESCHOOL'?'Grade A School':'Grade B School';
-            r.querySelector('[data-fee-preview]').innerHTML=branch?`<div class="application-fee-preview__heading"><strong>${price.year} Fee Structure</strong><span>${esc(grade)} · ${esc(stageLabels[stage]||stage)}</span></div><div class="application-fee-preview__grid"><span>Application fee <b>${cents(price.application)}</b></span><span>Monthly fee <b>${cents(price.monthly)}</b></span>${price.annual!==null?`<span>Annual discounted (11 months) <b>${cents(price.annual)}</b></span>`:''}${price.sibling!==null?`<span>Sibling monthly (11 months) <b>${cents(price.sibling)}</b></span>`:''}</div>`:'<div class="small muted">Select a preferred branch to view its fee structure.</div>';
+            r.querySelector('[data-fee-preview]').innerHTML=branch?`<div class="application-fee-preview__heading"><strong>${price.year} Fee Structure</strong><span>${esc(stageLabel(grade))} · ${esc(stageLabels[stage]||stage)}</span></div><div class="application-fee-preview__grid"><span>Application fee <b>${cents(price.application)}</b></span><span>Monthly fee <b>${cents(price.monthly)}</b></span>${price.annual!==null?`<span>Annual discounted (11 months) <b>${cents(price.annual)}</b></span>`:''}${price.sibling!==null?`<span>Sibling monthly (11 months) <b>${cents(price.sibling)}</b></span>`:''}</div>`:'<div class="small muted">Select a preferred branch to view its fee structure.</div>';
             r.querySelector('[data-payment-summary]').innerHTML=branch?`<div class="application-payment-summary__heading">Estimated payment summary</div><div class="application-payment-summary__row"><span>Application fee</span><b>${registrationWaived?'Waived for re-registration':cents(price.application)}</b></div>${price.acceptance?`<div class="application-payment-summary__row"><span>Acceptance fee after approval</span><b>${cents(price.acceptance)}</b></div>`:''}<div class="application-payment-summary__row"><span>Monthly school fee</span><b>${cents(price.monthly)}</b></div>${aftercare?`<div class="application-payment-summary__row"><span>${esc(aftercare.label)}</span><b>${aftercare.monthly?`${cents(aftercare.monthly)} / month`:'Pay as used'}</b></div>`:''}${transport?`<div class="application-payment-summary__row"><span>Transport · ${esc(transport[0])}</span><b>${cents(transport[1])} / month</b></div><div class="application-payment-summary__row"><span>Published sibling transport price</span><b>${cents(transport[2])}</b></div>`:''}<div class="application-payment-summary__row total"><span>Estimated monthly total</span><b>${cents(finalMonthly)}</b></div>`:'';
             const soshanguve=normalizedBranch(branchName).includes('soshanguve');
             field('transportRoute').disabled=Boolean(branch)&&!soshanguve;
@@ -1408,7 +1410,7 @@ function formatDocumentSize(bytes) {
               await MobsieApi.mutate(`/api/applications/${encodeURIComponent(application.id)}/status`,{method:'PUT',body:JSON.stringify({status:'PENDING_REVIEW',consents:{informationAccurate:true,privacyAccepted:true,termsAccepted:true,enrolmentTermsAccepted:true,photoConsent:v.photoConsent==='true'}})});
               const reference=preferences.data.reference||application.reference;
               DB.applications.unshift({id:reference,databaseId:application.id,child:v.childName,parent:v.parentName,email:v.parentEmail,phone:v.parentPhone,school:s.name,schoolId:s.id,
-                branch:branch.name,schoolGrade:branch.schoolGrade||schoolGradeOf(branch.name),grade:v.currentGrade,status:'Pending Review',date:new Date().toLocaleDateString('en-ZA'),
+                branch:branch.name,schoolGrade:branch.schoolGrade||schoolGradeOf(branch.name),grade:stageLabel(v.currentGrade),status:'Pending Review',date:new Date().toLocaleDateString('en-ZA'),
                 documents:uploadedDocuments,docs:uploadedDocuments.length,preferences:{branchId:v.branchId,branchName:branch.name,reason:v.reason,schoolType:v.schoolType,schoolStage:v.schoolStage,
                   preferredStartDate:v.preferredStartDate,enrollmentType:v.enrollmentType,aftercareRequested:v.aftercareRequested==='true',
                   aftercareOption:v.aftercareRequested==='true'?v.aftercareOption:'',transportRequested:v.transportRequested==='true',transportRoute:v.transportRequested==='true'?v.transportRoute:'',

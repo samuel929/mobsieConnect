@@ -1,3 +1,5 @@
+import { stageLabel } from './stage-label';
+
 (function () {
   async function request(path, options = {}) {
     const response = await fetch(path, {
@@ -29,15 +31,6 @@
       .split('_')
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(' ');
-
-  const stageLabel = (value) => {
-    const normalized = String(value || '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!normalized) return '';
-    const stage = normalized.match(/^stage\s*(\d+)(?:\s+stage\s*\1)?$/i);
-    if (stage) return `Stage ${stage[1]}`;
-    if (/^grade\s*r(?:\s+grade\s*r)?$/i.test(normalized)) return 'Grade R';
-    return normalized.charAt(0).toUpperCase() + normalized.slice(1).toLowerCase();
-  };
 
   const schoolGradeForBranch = (branchName) => {
     const value = String(branchName || '').trim();

@@ -1,3 +1,5 @@
+import { stageLabel } from '../stage-label';
+
 /* Mobsie Connect — Support, Users, Roles & Permissions, Audit Logs, Settings */
 window.Pages=window.Pages||{};
 (function(){
@@ -238,13 +240,13 @@ window.Pages=window.Pages||{};
             r.querySelector('[data-permission-preview]').textContent=allowed.length?allowed.join(' · '):'No dashboard sections are enabled for this role.';
             if(!teacherRole){teacherSelect.value='';teacherClass.value='Not applicable';return;}
             const options=DB.teachers.filter(teacher=>String(teacher.branch)===String(DB.branches.find(branch=>String(branch.id)===String(branchSelect.value))?.name||''));
-            teacherSelect.innerHTML=`<option value="">${branchSelect.value?'Select a teacher':'Select a campus first'}</option>`+options.map(teacher=>`<option value="${esc(teacher.id)}">${esc(teacher.name)} — ${esc(teacher.grade||teacher.cls||'Class not set')}</option>`).join('');
+            teacherSelect.innerHTML=`<option value="">${branchSelect.value?'Select a teacher':'Select a campus first'}</option>`+options.map(teacher=>`<option value="${esc(teacher.id)}">${esc(teacher.name)} — ${esc(stageLabel(teacher.grade||teacher.cls)||'Class not set')}</option>`).join('');
             teacherClass.value='Select a teacher profile';
           };
           const updateTeacherClass=()=>{
             const teacher=DB.teachers.find(item=>String(item.id)===String(teacherSelect.value));
-            teacherClass.value=teacher?.grade||teacher?.cls||'Class not set';
-            teacherSecondarySelect.value=(teacher?.classNames||[])[1]||'';
+            teacherClass.value=stageLabel(teacher?.grade||teacher?.cls)||'Class not set';
+            teacherSecondarySelect.value=stageLabel(teacher?.classNames?.[1]);
             if(teacher?.email&&!r.querySelector('[data-f="email"]').value)r.querySelector('[data-f="email"]').value=teacher.email;
             if(teacher?.name&&!r.querySelector('[data-f="name"]').value)r.querySelector('[data-f="name"]').value=teacher.name;
           };
@@ -287,7 +289,7 @@ window.Pages=window.Pages||{};
               const classNames=authRole==='TEACHER'?[primaryClass,v.secondaryClass].filter((value,index,array)=>value&&array.indexOf(value)===index):undefined;
               const response=await MobsieApi.mutate('/api/users',{method:'POST',body:JSON.stringify({name:v.name,email:v.email,password:v.password,role:authRole,dashboardRoleId:v.dashboardRoleId||null,branchId:allCampuses?null:(v.branchId||null),teamMemberId:v.teamMemberId||null,classNames})});
               const account=response.data[0];
-              DB.adminUsers.unshift({id:account.id,name:account.name,email:account.email,role:selectedRole?.name||'User',roleValue:account.role,branchId:account.branchId||'',className:account.className||'',classNames:account.classNames||classNames||[],scope:[account.branchName,...(account.classNames||classNames||[])].filter(Boolean).join(' · ')||'All campuses',last:'Never',status:'Active'});
+              DB.adminUsers.unshift({id:account.id,name:account.name,email:account.email,role:selectedRole?.name||'User',roleValue:account.role,branchId:account.branchId||'',className:account.className||'',classNames:account.classNames||classNames||[],scope:[account.branchName,...(account.classNames||classNames||[]).map(stageLabel)].filter(Boolean).join(' · ')||'All campuses',last:'Never',status:'Active'});
               if(selectedRole)selectedRole.users=Number(selectedRole.users||0)+1;
               DB.log('Created user',v.email+' — '+(selectedRole?.name||authRole),'ok');
               close();UI.toast('User created. They can now log in with this password.');App.refresh();

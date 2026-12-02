@@ -1,3 +1,5 @@
+import { stageLabel } from '../stage-label';
+
 /* Mobsie Connect — Academics: Attendance, Homework, Reports, Calendar */
 window.Pages=window.Pages||{};
 (function(){
@@ -11,10 +13,7 @@ window.Pages=window.Pages||{};
     if(/GRADE[\s_-]*R\b/.test(label))return 'GRADE_R';
     return label.split('—')[0].trim().replace(/[\s-]+/g,'_');
   };
-  const attendanceClassLabel=(value)=>{
-    const label=String(value||'').replace(/_/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
-    return label?label.charAt(0).toUpperCase()+label.slice(1):'—';
-  };
+  const attendanceClassLabel=value=>stageLabel(value)||'—';
   const attendanceState={branchId:'',classCode:'',studentId:''};
   const attendanceLearners=()=>{
     const branch=(DB.branches||[]).find(item=>String(item.id)===String(attendanceState.branchId));
@@ -130,7 +129,7 @@ window.Pages=window.Pages||{};
       learnerFilter.addEventListener('change',()=>{attendanceState.studentId=learnerFilter.value;App.refresh();});
       root.querySelector('#attFilterClear').addEventListener('click',()=>{attendanceState.branchId='';attendanceState.classCode='';attendanceState.studentId='';App.refresh();});
       root.querySelector('#attExp').addEventListener('click',()=>UI.downloadCSV('attendance-register.csv',
-        ['Date','Learner','Campus','Class','Status'],attendanceRecords().map(record=>[record.date,record.studentName,record.branchName,record.className||record.grade,record.status])));
+        ['Date','Learner','Campus','Class','Status'],attendanceRecords().map(record=>[record.date,record.studentName,record.branchName,stageLabel(record.className||record.grade),record.status])));
       root.querySelector('#attCap').addEventListener('click',()=>UI.modal({
         title:'Capture Attendance',
         body:`<div class="attendance-capture-form">
@@ -505,7 +504,7 @@ function dailyForm(initial = {}) {
                       : ''
                   }
                 >
-                  ${esc(value)}
+                  ${esc(stageLabel(value))}
                 </option>
               `
               )
@@ -814,7 +813,7 @@ Pages['daily-activity'] = {
                           : ''
                       }
                     >
-                      ${esc(value)}
+                      ${esc(stageLabel(value))}
                     </option>
                   `
                 )
@@ -888,7 +887,7 @@ Pages['daily-activity'] = {
               ·
 
               ${esc(
-                dailyState.className || 'All classes'
+                stageLabel(dailyState.className) || 'All classes'
               )}
 
               ·
@@ -970,7 +969,7 @@ Pages['daily-activity'] = {
                     <div class="daily-campus-group__head">
                       <div class="daily-campus-group__identity">
                         <span class="daily-campus-group__icon">${MCIcon('branches')}</span>
-                        <div><h3>${esc(campusName)}</h3><p>${campusRows.length} ${campusRows.length===1?'activity':'activities'}${dailyState.className?' · '+esc(dailyState.className):' · All classes'}</p></div>
+                        <div><h3>${esc(campusName)}</h3><p>${campusRows.length} ${campusRows.length===1?'activity':'activities'}${dailyState.className?' · '+esc(stageLabel(dailyState.className)):' · All classes'}</p></div>
                       </div>
                       <button class="btn btn-soft btn-sm" data-daily-campus="${esc(campusRows[0]?.branchId||'')}">View campus only</button>
                     </div>
@@ -1066,7 +1065,7 @@ Pages['daily-activity'] = {
                             <span class="small muted">
 
                               ${esc(
-                                row.className ||
+                                stageLabel(row.className) ||
                                   'No class'
                               )}
 
@@ -1315,7 +1314,7 @@ Pages['daily-activity'] = {
                       <option
                         value="${esc(value)}"
                       >
-                        ${esc(value)}
+                        ${esc(stageLabel(value))}
                       </option>
 
                     `
@@ -1652,7 +1651,7 @@ Pages['daily-activity'] = {
                   <option
                     value="${esc(value)}"
                   >
-                    ${esc(value)}
+                    ${esc(stageLabel(value))}
                   </option>
 
                 `
@@ -2015,7 +2014,7 @@ Pages['daily-activity'] = {
               <div><dt>Child’s name</dt><dd>${esc(learner.name)}</dd></div>
               <div><dt>Birth date</dt><dd>${esc(learner.dateOfBirth?new Date(learner.dateOfBirth+'T00:00:00').toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'}):'—')}</dd></div>
               <div><dt>Branch</dt><dd>${esc(learner.branchName)}</dd></div>
-              <div><dt>Stage / Class</dt><dd>${esc(learner.className||learner.grade)}</dd></div>
+              <div><dt>Stage / Class</dt><dd>${esc(stageLabel(learner.className||learner.grade))}</dd></div>
               <div><dt>Teacher</dt><dd data-report-teacher>${esc(report?.teacherName||window.MobsieSession?.name||'—')}</dd></div>
             </dl>
             ${term%2===1?`<p class="report-template-note">Term ${term} uses the Term ${term+1} reference skills until its own template is available.</p>`:''}
@@ -2084,7 +2083,7 @@ Pages['daily-activity'] = {
           const result=await MobsieApi.request(`/api/reports/development/?year=${reportSelection.year}&term=${reportSelection.term}`);
           if(id!==loadId||!root.isConnected)return;
           learners=result.data;
-          picker.innerHTML=learners.map(learner=>`<option value="${esc(learner.id)}">${esc(learner.name)} · ${esc(learner.branchName)} · ${esc(learner.className)}</option>`).join('');
+          picker.innerHTML=learners.map(learner=>`<option value="${esc(learner.id)}">${esc(learner.name)} · ${esc(learner.branchName)} · ${esc(stageLabel(learner.className||learner.grade))}</option>`).join('');
           if(learners.some(learner=>learner.id===reportSelection.studentId))picker.value=reportSelection.studentId;
           else if(learners.some(learner=>learner.band))picker.value=learners.find(learner=>learner.band).id;
           if(!learners.length)picker.innerHTML='<option>No learners available</option>';
@@ -2129,7 +2128,7 @@ Pages['daily-activity'] = {
           learner.groups.flatMap(group=>group.skills.map(skill=>{
             const report=learner.report;
             const mark=report.ratings[skill.id]||'';
-            return [year,term,learner.id,learner.name,learner.dateOfBirth,learner.branchName,learner.className,
+            return [year,term,learner.id,learner.name,learner.dateOfBirth,learner.branchName,stageLabel(learner.className||learner.grade),
               learner.band,report.teacherName,report.daysAbsent,group.title,skill.label,mark,reportMarks[mark]||'',report.comments];
           })));
         const spreadsheetCell=value=>typeof value==='string'&&/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;

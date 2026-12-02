@@ -1,3 +1,5 @@
+import { stageLabel } from '../stage-label';
+
 /* Mobsie Connect — People: Learners, Parents, Teachers */
 window.Pages=window.Pages||{};
 (function(){
@@ -45,14 +47,14 @@ window.Pages=window.Pages||{};
       title:'Learner Profile',
       body:`<div class="learner-profile">
         <div class="learner-profile__hero">${UI.avatar(l.name,'xl')}
-          <div class="learner-profile__identity"><h3>${esc(l.name)}</h3><p>${esc(l.grade)} ${esc(l.cls)} · ${esc(l.branch||l.school)}</p></div>
+          <div class="learner-profile__identity"><h3>${esc(l.name)}</h3><p>${esc(stageLabel(l.grade))} ${esc(stageLabel(l.cls))} · ${esc(l.branch||l.school)}</p></div>
           <span class="learner-profile__status">${UI.status(l.status)}</span></div>
         <div class="learner-profile__stats">
           <div class="mini-stat"><span class="ms-ic t-green">${MCIcon('attendance')}</span><div><div class="ms-val">${l.attendance}%</div><div class="ms-lbl">Attendance</div></div></div>
-          <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('school')}</span><div><div class="ms-val">${esc(l.grade)}</div><div class="ms-lbl">Stage / grade</div></div></div>
+          <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('school')}</span><div><div class="ms-val">${esc(stageLabel(l.grade))}</div><div class="ms-lbl">Stage / grade</div></div></div>
           <div class="mini-stat"><span class="ms-ic ${l.fees==='Paid'?'t-green':'t-red'}">${MCIcon('payments')}</span><div><div class="ms-val">${l.fees}</div><div class="ms-lbl">Fees status</div></div></div>
         </div>
-        <section class="learner-profile__section"><h4>School placement</h4>${UI.dl([['Age',l.age+' years'],['Parent / guardian',esc(l.parent)],['School',esc(l.school)],['Campus',esc(l.branch)],['School grade',esc(l.schoolGrade||schoolGradeOf(l.branch))],['Class',esc(l.grade)+' '+esc(l.cls)],['Social media consent',l.photoConsent===false?'No consent':l.photoConsent===true?'Consent granted':'Not recorded']])}</section>
+        <section class="learner-profile__section"><h4>School placement</h4>${UI.dl([['Age',l.age+' years'],['Parent / guardian',esc(l.parent)],['School',esc(l.school)],['Campus',esc(l.branch)],['School grade',esc(l.schoolGrade||schoolGradeOf(l.branch))],['Class',esc(stageLabel(l.grade))+' '+esc(stageLabel(l.cls))],['Social media consent',l.photoConsent===false?'No consent':l.photoConsent===true?'Consent granted':'Not recorded']])}</section>
         ${Object.keys(profile).length?`<section class="learner-profile__section"><h4>Onboarding information</h4>${UI.dl([
           ['Date of birth',esc(l.dateOfBirth||'—')],['Gender',esc(profile.childGender||'—')],['Guardian email',esc(profile.parentEmail||'—')],['Guardian phone',esc(profile.parentPhone||'—')],
           ['Relationship',esc(profile.relationship||'—')],['Preferred start',esc(profile.preferredStartDate||'—')],['Enrollment',esc(String(profile.enrollmentType||'—').replace('_',' '))],
@@ -79,8 +81,8 @@ window.Pages=window.Pages||{};
           <div class="people-edit-form__grid">
             <div class="field people-edit-form__wide"><label>Child's full name</label><input class="people-edit-control" data-f="name" autocomplete="name" value="${esc(l.name)}"></div>
             <div class="field"><label>Campus</label><select class="people-edit-control" data-f="branch">${DB.liveBranches().map(b=>`<option ${b.name===l.branch?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div>
-            <div class="field"><label>Stage / class</label><input class="people-edit-control" data-f="grade" value="${esc(l.grade)}"></div>
-            <div class="field"><label>Class section</label><input class="people-edit-control" data-f="cls" value="${esc(l.cls||'A')}"></div>
+            <div class="field"><label>Stage / class</label><input class="people-edit-control" data-f="grade" value="${esc(stageLabel(l.grade))}"></div>
+            <div class="field"><label>Class section</label><input class="people-edit-control" data-f="cls" value="${esc(stageLabel(l.cls||'A'))}"></div>
             <div class="field"><label>Parent / guardian</label><input class="people-edit-control" data-f="parent" autocomplete="name" value="${esc(l.parent)}"></div>
           </div>
         </div>
@@ -130,7 +132,7 @@ window.Pages=window.Pages||{};
           {key:'name',label:'Learner',render:r=>UI.personCell(r.name,r.age+' yrs')},
           {key:'branch',label:'Campus'},
           {key:'schoolGrade',label:'School grade',render:r=>UI.badge(r.schoolGrade||schoolGradeOf(r.branch),(r.schoolGrade||schoolGradeOf(r.branch))==='Grade A'?'purple':'ink')},
-          {key:'grade',label:'Class',render:r=>`${esc(r.grade)} ${esc(r.cls)}`},
+          {key:'grade',label:'Class',render:r=>`${esc(stageLabel(r.grade))} ${esc(stageLabel(r.cls))}`},
           {key:'parent',label:'Parent'},
           {key:'photoConsent',label:'Social media',render:r=>r.photoConsent===false?UI.badge('No consent','red'):r.photoConsent===true?UI.badge('Consent granted','green'):UI.badge('Not recorded','ink')},
           {key:'attendance',label:'Attendance',render:r=>`<div style="display:flex;align-items:center;gap:10px;min-width:120px"><span class="meter"><i style="width:${r.attendance}%"></i></span><b style="font-variant-numeric:tabular-nums">${r.attendance}%</b></div>`},
@@ -163,7 +165,7 @@ window.Pages=window.Pages||{};
       root.querySelector('#learnerSocialConsent')?.addEventListener('change',event=>{learnerState.socialConsent=event.target.value;App.refresh();});
       root.querySelector('#exportLearnerConsent')?.addEventListener('click',()=>{
         const rows=App.scoped(DB.learners||[]).filter(row=>learnerState.socialConsent==='all'||(learnerState.socialConsent==='no'&&row.photoConsent===false)||(learnerState.socialConsent==='yes'&&row.photoConsent===true)||(learnerState.socialConsent==='unknown'&&row.photoConsent===null));
-        UI.downloadCSV('mobsie-social-media-consent-learners.csv',['Child','Parent / guardian','Campus','Class','Social media consent'],rows.map(row=>[row.name,row.parent,row.branch,`${row.grade} ${row.cls}`,row.photoConsent===false?'No consent':row.photoConsent===true?'Consent granted':'Not recorded']));
+        UI.downloadCSV('mobsie-social-media-consent-learners.csv',['Child','Parent / guardian','Campus','Class','Social media consent'],rows.map(row=>[row.name,row.parent,row.branch,stageLabel(`${row.grade} ${row.cls}`),row.photoConsent===false?'No consent':row.photoConsent===true?'Consent granted':'Not recorded']));
       });
       root.querySelector('#lImport').addEventListener('click',()=>{
         UI.downloadCSV('mobsie-learner-import-template.csv',
@@ -295,7 +297,7 @@ window.Pages=window.Pages||{};
         <h4 style="margin-bottom:10px">Children${kids.length?` (${kids.length} on record)`:''}</h4>
         ${kids.length?`<div class="feed">${kids.map(k=>`
           <div class="feed-item">${UI.avatar(k.name)}<div class="f-txt"><div class="f-main"><b>${esc(k.name)}</b></div>
-          <div class="f-sub">${esc(label(k.grade))}${k.className?` · Class ${esc(k.className)}`:''} · ${esc(k.branchName||'Not assigned')} · ${esc(label(k.enrollmentStatus))}</div></div></div>`).join('')}</div>`
+          <div class="f-sub">${esc(stageLabel(k.grade))}${k.className?` · Class ${esc(stageLabel(k.className))}`:''} · ${esc(k.branchName||'Not assigned')} · ${esc(label(k.enrollmentStatus))}</div></div></div>`).join('')}</div>`
         :`<p class="small muted">Linked child records appear here.</p>`}
         <div class="divider"></div>
         <h4 style="margin-bottom:10px">Applications${applications.length?` (${applications.length})`:''}</h4>
@@ -484,14 +486,14 @@ window.Pages=window.Pages||{};
       body:`
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">${teacherAvatar(t,64)}
           <div><div style="font-size:17px;font-weight:800;color:var(--ink-900)">${esc(t.name)}</div>
-          <div class="muted small">${esc((t.classNames||[t.cls]).join(' · '))} · ${esc(t.school)}</div></div>
+          <div class="muted small">${esc((t.classNames||[t.cls]).map(stageLabel).join(' · '))} · ${esc(t.school)}</div></div>
           <span style="margin-left:auto">${UI.status(t.status)}</span></div>
         <div class="grid cards-3" style="gap:10px;margin-bottom:18px">
           <div class="mini-stat"><span class="ms-ic t-purple">${MCIcon('learners')}</span><div><div class="ms-val">${t.students}</div><div class="ms-lbl">Learners</div></div></div>
           <div class="mini-stat"><span class="ms-ic t-amber">${MCIcon('star')}</span><div><div class="ms-val">${t.rating}</div><div class="ms-lbl">Parent rating</div></div></div>
           <div class="mini-stat"><span class="ms-ic t-blue">${MCIcon('briefcase')}</span><div><div class="ms-val">${t.years} yrs</div><div class="ms-lbl">Experience</div></div></div>
         </div>
-        ${UI.dl([['Email',esc(t.email)],['Phone',esc(t.phone)],['School',esc(t.school)],['Branch',esc(t.branch)],['Classes',esc((t.classNames||[t.cls]).join(', '))],['ID / passport',esc(t.idNumber||'Not captured')],['Date of birth',esc(t.dateOfBirth||'Not captured')],['Address',esc(t.residentialAddress||'Not captured')],['Emergency contact',esc([t.emergencyContactName,t.emergencyContactPhone].filter(Boolean).join(' · ')||'Not captured')],['Employment type',esc(String(t.employmentType||'Not captured').replaceAll('_',' ').toLowerCase())],['Employment start',esc(t.employmentStartDate||'Not captured')],['Registration number',esc(t.professionalRegistrationNumber||'Not captured')],['Qualifications',esc(t.qualifications||'Not captured')],['Notes',esc(t.notes||'None')]])}
+        ${UI.dl([['Email',esc(t.email)],['Phone',esc(t.phone)],['School',esc(t.school)],['Branch',esc(t.branch)],['Classes',esc((t.classNames||[t.cls]).map(stageLabel).join(', '))],['ID / passport',esc(t.idNumber||'Not captured')],['Date of birth',esc(t.dateOfBirth||'Not captured')],['Address',esc(t.residentialAddress||'Not captured')],['Emergency contact',esc([t.emergencyContactName,t.emergencyContactPhone].filter(Boolean).join(' · ')||'Not captured')],['Employment type',esc(String(t.employmentType||'Not captured').replaceAll('_',' ').toLowerCase())],['Employment start',esc(t.employmentStartDate||'Not captured')],['Registration number',esc(t.professionalRegistrationNumber||'Not captured')],['Qualifications',esc(t.qualifications||'Not captured')],['Notes',esc(t.notes||'None')]])}
         <div class="divider"></div>
         <h4 style="margin-bottom:10px">Supporting documents</h4>
         <div class="feed">${(t.documents||[]).length?(t.documents||[]).map(document=>`<div class="feed-item"><span class="f-ic t-blue">${MCIcon('documents')}</span><div class="f-txt"><div class="f-main">${esc(teacherDocumentLabels[document.kind]||document.kind)}</div><div class="f-sub">${esc(document.originalName)}</div></div><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="/api/team/${encodeURIComponent(t.id)}/documents/${encodeURIComponent(document.id)}">View</a><a class="btn btn-ghost btn-sm" href="/api/team/${encodeURIComponent(t.id)}/documents/${encodeURIComponent(document.id)}?disposition=attachment">Download</a><button class="btn btn-ghost btn-sm" data-remove-document="${esc(document.id)}">Remove</button></div>`).join(''):'<div class="muted small">No supporting documents uploaded.</div>'}</div>`,
@@ -514,8 +516,8 @@ window.Pages=window.Pages||{};
           <div class="people-edit-form__grid">
             <div class="field people-edit-form__wide"><label>Full name</label><input class="people-edit-control" data-f="name" autocomplete="name" value="${esc(t.name)}"></div>
             <div class="field"><label>Campus</label><select class="people-edit-control" data-f="branch">${DB.liveBranches().map(b=>`<option ${b.name===t.branch?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div>
-            <div class="field"><label>Primary class</label><select class="people-edit-control" data-f="grade">${DB.GRADES.map(g=>`<option ${String(g)===String((t.classNames||[])[0]||t.grade||t.cls)?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
-            <div class="field"><label>Second class (optional)</label><select class="people-edit-control" data-f="secondaryClass"><option value="">No second class</option>${DB.GRADES.map(g=>`<option ${String(g)===String((t.classNames||[])[1]||'')?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+            <div class="field"><label>Primary class</label><select class="people-edit-control" data-f="grade">${DB.GRADES.map(g=>`<option ${String(g)===stageLabel((t.classNames||[])[0]||t.grade||t.cls)?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+            <div class="field"><label>Second class (optional)</label><select class="people-edit-control" data-f="secondaryClass"><option value="">No second class</option>${DB.GRADES.map(g=>`<option ${String(g)===stageLabel((t.classNames||[])[1])?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
             <div class="field"><label>Email address</label><input class="people-edit-control" type="email" data-f="email" autocomplete="email" value="${esc(t.email)}"></div>
             <div class="field"><label>Phone number</label><input class="people-edit-control" type="tel" data-f="phone" autocomplete="tel" value="${esc(t.phone||'')}"></div>
             <div class="field people-edit-form__wide"><label>Experience</label><div class="people-edit-form__suffix"><input class="people-edit-control" type="number" min="0" max="80" data-f="years" value="${esc(t.years||0)}"><span>years</span></div></div>
@@ -540,7 +542,7 @@ window.Pages=window.Pages||{};
         columns:[
           {key:'name',label:'Teacher',render:r=>`<div class="person-cell">${teacherAvatar(r,38)}<div class="pc-txt"><div class="cell-main">${esc(r.name)}</div><div class="cell-sub">${esc(r.email)}</div></div></div>`},
           {key:'branch',label:'Campus'},
-          {key:'cls',label:'Classes',render:r=>esc((r.classNames||[r.cls]).join(', '))},
+          {key:'cls',label:'Classes',render:r=>esc((r.classNames||[r.cls]).map(stageLabel).join(', '))},
           {key:'students',label:'Campus learners',num:true},
           {key:'years',label:'Experience',num:true,render:r=>r.years+' yrs'},
           {key:'rating',label:'Rating',render:r=>r.rating&&r.rating!=='—'?`<span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ink-900)"><span style="color:var(--amber-500)">${MCIcon('star')}</span>${r.rating}</span>`:'—'},
@@ -568,7 +570,7 @@ window.Pages=window.Pages||{};
       root.querySelector('#tQ').addEventListener('input',e=>UI.tableFilter(Pages.teachers._tid,e.target.value));
       root.querySelector('#tExp').addEventListener('click',()=>UI.downloadCSV('mobsie-teachers.csv',
         ['Teacher','Email','Campus','Class','Learners','Experience (yrs)','Rating','Status'],
-        DB.teachers.map(t=>[t.name,t.email,t.branch,(t.classNames||[t.cls]).join(', '),t.students,t.years,t.rating,t.status])));
+        DB.teachers.map(t=>[t.name,t.email,t.branch,(t.classNames||[t.cls]).map(stageLabel).join(', '),t.students,t.years,t.rating,t.status])));
       root.querySelector('#tAdd').addEventListener('click',()=>UI.modal({
         title:'Add Teacher',
         body:`<div class="field"><label>Full name</label><input type="text" data-f="name" placeholder="Full name"></div>
