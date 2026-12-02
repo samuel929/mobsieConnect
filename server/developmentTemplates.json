@@ -1,0 +1,316 @@
+{
+  "2": {
+    "Stage 1 & 2": [
+      {
+        "title": "Settling in & playing with others",
+        "skills": [
+          "I settle with support from a familiar adult.",
+          "I play alongside other children.",
+          "I show an interest in familiar songs and action rhymes."
+        ]
+      },
+      {
+        "title": "Communication & early language",
+        "skills": [
+          "I respond to my name or a familiar voice.",
+          "I show what I need using gestures, sounds or words.",
+          "I follow a familiar one-step instruction.",
+          "I look at pictures in a book with an adult."
+        ]
+      },
+      {
+        "title": "Movement & coordination",
+        "skills": [
+          "I move around confidently during play.",
+          "I roll, push or kick a large ball."
+        ]
+      },
+      {
+        "title": "Hand skills & creative play",
+        "skills": [
+          "I pick up and place objects with control.",
+          "I stack blocks or fit objects into a container.",
+          "I make marks with a chunky crayon or paintbrush."
+        ]
+      },
+      {
+        "title": "Thinking & exploring",
+        "skills": [
+          "I match two objects that are the same.",
+          "I join in with counting songs or games."
+        ]
+      },
+      {
+        "title": "Growing independence",
+        "skills": [
+          "I take part in handwashing with help.",
+          "I try to feed myself or drink from my cup."
+        ]
+      }
+    ],
+    "Stage 3 & 4": [
+      {
+        "title": "Social & emotional development",
+        "skills": [
+          "I take turns and share materials during play.",
+          "I say how I feel and ask for help when I need it.",
+          "I join in activities with other children."
+        ]
+      },
+      {
+        "title": "Language & listening",
+        "skills": [
+          "I listen to a short story and talk about what happened.",
+          "I follow a simple one-step instruction during a routine.",
+          "I talk about my ideas and experiences.",
+          "I join in with songs, rhymes and actions."
+        ]
+      },
+      {
+        "title": "Movement & coordination",
+        "skills": [
+          "I run, jump and balance during active play.",
+          "I throw, catch or kick a ball with growing control."
+        ]
+      },
+      {
+        "title": "Hand skills & creative play",
+        "skills": [
+          "I use crayons or pencils with growing control.",
+          "I make snips in paper using child-safe scissors.",
+          "I draw a picture and talk about what I made."
+        ]
+      },
+      {
+        "title": "Early maths & problem-solving",
+        "skills": [
+          "I count objects, touching or moving one item at a time.",
+          "I sort objects by colour, shape or size.",
+          "I copy a simple repeating pattern.",
+          "I fit pieces together to complete a puzzle."
+        ]
+      },
+      {
+        "title": "Growing independence",
+        "skills": [
+          "I manage my belongings and familiar routines with reminders.",
+          "I keep trying when an activity is challenging."
+        ]
+      }
+    ],
+    "Grade R": [
+      {
+        "title": "Language & early literacy",
+        "skills": [
+          "I follow a two-step instruction.",
+          "I tell what happened in a familiar story with picture clues."
+        ]
+      },
+      {
+        "title": "Phonics & listening for sounds",
+        "skills": [
+          "I say the first sound in a familiar word.",
+          "I say the sounds for the letters taught so far.",
+          "I blend spoken syllables to make a word, such as sun-shine."
+        ]
+      },
+      {
+        "title": "Early writing & hand skills",
+        "skills": [
+          "I recognise my first name and copy it from a name card.",
+          "I copy the letters and numerals we have practised.",
+          "I use scissors to cut along a line or around a shape."
+        ]
+      },
+      {
+        "title": "Mathematics",
+        "skills": [
+          "I count aloud to 10.",
+          "I count out up to 10 objects, one at a time.",
+          "I recognise numerals 0 to 10 and match them to quantities.",
+          "I compare groups using more, fewer or the same.",
+          "I copy, extend or make a repeating pattern.",
+          "I recognise common shapes and use words like under and behind."
+        ]
+      },
+      {
+        "title": "Movement & coordination",
+        "skills": [
+          "I hop, balance and change direction during play.",
+          "I throw, catch and kick a ball with control."
+        ]
+      },
+      {
+        "title": "Social & emotional development",
+        "skills": [
+          "I cooperate with others and take turns in group play.",
+          "I express feelings and ask for help when I need it."
+        ]
+      },
+      {
+        "title": "Learning habits & independence",
+        "skills": [
+          "I manage my belongings and classroom routines.",
+          "I stay with a task and try again when I need to."
+        ]
+      }
+    ]
+  },
+  "4": {
+    "Stage 1 & 2": [
+      {
+        "title": "Settling in & playing with others",
+        "skills": [
+          "I settle into a familiar classroom routine with less help.",
+          "I play alongside other children.",
+          "I show an interest in familiar songs and action rhymes."
+        ]
+      },
+      {
+        "title": "Communication & early language",
+        "skills": [
+          "I respond to my name or a familiar voice.",
+          "I use gestures or words to ask for something I need.",
+          "I follow a familiar one-step instruction.",
+          "I point to a familiar picture when an adult names it."
+        ]
+      },
+      {
+        "title": "Movement & coordination",
+        "skills": [
+          "I move around confidently during play.",
+          "I roll, push or kick a large ball."
+        ]
+      },
+      {
+        "title": "Hand skills & creative play",
+        "skills": [
+          "I pick up and place objects with control.",
+          "I stack blocks or fit objects together with less help.",
+          "I make marks with a chunky crayon or paintbrush."
+        ]
+      },
+      {
+        "title": "Thinking & exploring",
+        "skills": [
+          "I match two objects that are the same.",
+          "I join in with counting songs or games."
+        ]
+      },
+      {
+        "title": "Growing independence",
+        "skills": [
+          "I take part in more steps of handwashing with less help.",
+          "I try to feed myself or drink from my cup."
+        ]
+      }
+    ],
+    "Stage 3 & 4": [
+      {
+        "title": "Social & emotional development",
+        "skills": [
+          "I take turns and share materials during play.",
+          "I say how I feel and ask for help when I need it.",
+          "I join in activities with other children."
+        ]
+      },
+      {
+        "title": "Language & listening",
+        "skills": [
+          "I listen to a short story and talk about what happened.",
+          "I follow two related instructions during a familiar routine.",
+          "I describe something I did using a few connected ideas.",
+          "I join in with songs, rhymes and actions."
+        ]
+      },
+      {
+        "title": "Movement & coordination",
+        "skills": [
+          "I run, jump and balance during active play.",
+          "I throw, catch or kick a ball with growing control."
+        ]
+      },
+      {
+        "title": "Hand skills & creative play",
+        "skills": [
+          "I use crayons or pencils with growing control.",
+          "I cut along a short line using child-safe scissors.",
+          "I draw a picture and talk about what I made."
+        ]
+      },
+      {
+        "title": "Early maths & problem-solving",
+        "skills": [
+          "I count objects, touching or moving one item at a time.",
+          "I sort objects by colour, shape or size.",
+          "I continue a simple repeating pattern.",
+          "I fit pieces together to complete a puzzle."
+        ]
+      },
+      {
+        "title": "Growing independence",
+        "skills": [
+          "I manage my belongings and familiar routines with fewer reminders.",
+          "I keep trying when an activity is challenging."
+        ]
+      }
+    ],
+    "Grade R": [
+      {
+        "title": "Language & early literacy",
+        "skills": [
+          "I follow a two-step instruction.",
+          "I retell the main events of a familiar story in order."
+        ]
+      },
+      {
+        "title": "Phonics & listening for sounds",
+        "skills": [
+          "I group familiar words that start with the same sound.",
+          "I say the sounds for the letters taught by the end of Term 4.",
+          "I blend spoken sounds to make a simple word, such as /s/ /a/ /t/."
+        ]
+      },
+      {
+        "title": "Early writing & hand skills",
+        "skills": [
+          "I write my first name independently.",
+          "I form the letters and numerals we have practised independently.",
+          "I use scissors to cut along a line or around a shape."
+        ]
+      },
+      {
+        "title": "Mathematics",
+        "skills": [
+          "I count aloud to 20.",
+          "I count out up to 20 objects, one at a time.",
+          "I recognise numerals 0 to 20 and match them to quantities.",
+          "I compare groups using more, fewer or the same.",
+          "I copy, extend or make a repeating pattern.",
+          "I recognise common shapes and use words like under and behind."
+        ]
+      },
+      {
+        "title": "Movement & coordination",
+        "skills": [
+          "I hop, balance and change direction during play.",
+          "I throw, catch and kick a ball with control."
+        ]
+      },
+      {
+        "title": "Social & emotional development",
+        "skills": [
+          "I cooperate with others and take turns in group play.",
+          "I express feelings and ask for help when I need it."
+        ]
+      },
+      {
+        "title": "Learning habits & independence",
+        "skills": [
+          "I manage my belongings and classroom routines.",
+          "I stay with a task and try again when I need to."
+        ]
+      }
+    ]
+  }
+}

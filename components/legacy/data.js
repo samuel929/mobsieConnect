@@ -271,7 +271,7 @@
       {name:'Branch Principal',color:'#2563EB',users:5,grants:[1,0,0,1,1,1,0,1,1,1,0,0]},
       {name:'Finance Manager',color:'#16A34A',users:2,grants:[1,0,0,0,0,0,1,0,0,1,0,0]},
       {name:'Admissions',color:'#0D9488',users:2,grants:[1,0,0,1,0,1,0,1,0,0,0,0]},
-      {name:'Teacher',color:'#D97706',users:66,grants:[1,0,0,1,0,0,0,1,1,0,0,0]},
+      {name:'Teacher',color:'#D97706',users:66,grants:[1,0,0,1,0,0,0,1,1,1,0,0]},
     ],
   };
   const auditLog=[

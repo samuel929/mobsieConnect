@@ -17,7 +17,7 @@ const defaults: Array<[string,string,number[]]> = [
   ["Branch Principal","#2563EB",[1,0,0,1,1,1,0,1,1,1,0,0,1,1]],
   ["Finance Manager","#16A34A",[1,0,0,0,0,0,1,0,0,1,0,0,0,0]],
   ["Admissions","#0D9488",[1,0,0,1,0,1,0,1,0,0,0,0,0,1]],
-  ["Teacher","#D97706",[1,0,0,1,0,0,0,1,1,0,0,0,1,1]],
+  ["Teacher","#D97706",[1,0,0,1,0,0,0,1,1,1,0,0,1,1]],
 ];
 
 async function ensureRoles(tenantId: string) {
