@@ -1964,7 +1964,66 @@ Pages['daily-activity'] = {
 
   /* ---------- Reports ---------- */
   const reportMarks={'✓':'Exceeds expectations',O:'Age-appropriate',X:'Needs assistance'};
-  const reportSelection={year:Math.max(2027,new Date().getFullYear()),term:1,studentId:'',className:'',grade:'',stage:''};
+  const reportSelection={year:Math.max(2027,new Date().getFullYear()),term:1,studentId:'',campus:'',stage:''};
+  const reportHistoryFilters={campus:'',stage:''};
+  const individualReportStages=['Stage 1','Stage 2','Stage 3','Stage 4','Grade R'];
+  const reportPlacementStage=row=>{
+    for(const value of [row.grade,row.className]){
+      const label=stageLabel(value);
+      if(/\bStage [1-4]\s*(?:&|\/|and)\s*(?:Stage )?[1-4]\b/i.test(label))continue;
+      const stage=label.match(/\b(?:Stage [1-4]|Grade R)\b/);
+      if(stage)return stage[0];
+    }
+    return '';
+  };
+  function reportCard(learner,year,term,readOnly=false){
+    const report=learner.report;
+    const stage=reportPlacementStage(learner);
+    const tag=readOnly?'article':'form';
+    return `
+          <${tag} class="card report-form">
+            <header class="report-summary">
+              <div>
+                <p class="report-eyebrow">${year} · Term ${term}</p>
+                <h2>Child Development Report Card</h2>
+                <p class="report-band">${esc(stage||learner.band)}</p>
+                ${stage&&stage!==learner.band?`<p class="report-template-note">Template: ${esc(learner.band)}</p>`:''}
+              </div>
+              <span class="report-completion">${Object.values(report?.ratings??{}).filter(Boolean).length} / ${learner.groups.reduce((sum,group)=>sum+group.skills.length,0)} skills rated</span>
+            </header>
+            <dl class="report-learner-details">
+              <div><dt>Child’s name</dt><dd>${esc(learner.name)}</dd></div>
+              <div><dt>Birth date</dt><dd>${esc(learner.dateOfBirth?new Date(learner.dateOfBirth+'T00:00:00').toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'}):'—')}</dd></div>
+              <div><dt>Branch</dt><dd>${esc(learner.branchName)}</dd></div>
+              <div><dt>Stage / Class</dt><dd>${esc(stageLabel(learner.className||learner.grade))}</dd></div>
+              <div><dt>Teacher</dt><dd data-report-teacher>${esc(report?.teacherName||window.MobsieSession?.name||'—')}</dd></div>
+            </dl>
+            ${term%2===1?`<p class="report-template-note">Term ${term} uses the Term ${term+1} reference skills until its own template is available.</p>`:''}
+            <div class="report-legend">${Object.entries(reportMarks).map(([mark,label])=>`<span data-mark="${mark}"><strong>${mark}</strong> ${label}</span>`).join('')}</div>
+            ${readOnly?'':'<p class="report-instruction">Choose one rating per skill. Leave unobserved skills blank.</p>'}
+            <div class="report-groups">
+              <div class="report-table-heading"><span>Developmental skills</span><span>Rating</span></div>
+              ${readOnly
+                ?`<div class="report-skill report-absence"><span>Days absent this term</span><span>${report.daysAbsent??'—'}</span></div>`
+                :`<label class="report-skill report-absence"><span>Days absent this term</span><input class="input" name="daysAbsent" type="number" min="0" max="366" placeholder="—" value="${report?.daysAbsent??''}"></label>`}
+              ${learner.groups.map((group,index)=>`
+                <section class="report-group" data-tone="${index}">
+                  <h3>${esc(group.title)}</h3>
+                  ${group.skills.map(skill=>{
+                    const mark=report?.ratings[skill.id]||'';
+                    if(readOnly)return `<div class="report-skill"><span>${esc(skill.label)}</span><span class="report-read-rating" data-mark="${esc(mark)}">${mark?`${esc(mark)} ${esc(reportMarks[mark])}`:'— Unobserved'}</span></div>`;
+                    return `<label class="report-skill"><span>${esc(skill.label)}</span><select class="input" name="${skill.id}" data-skill>
+                    <option value="">— Unobserved</option>
+                    ${Object.entries(reportMarks).map(([mark,label])=>`<option value="${mark}" ${report?.ratings[skill.id]===mark?'selected':''}>${mark} ${label}</option>`).join('')}
+                  </select></label>`;}).join('')}
+                </section>`).join('')}
+            </div>
+            ${readOnly?`<div class="report-notes"><span>Teacher’s comments</span><p class="report-read-comment">${esc(report.comments||'—')}</p></div>`:
+              `<label class="report-notes">Teacher’s comments<textarea class="input" name="comments" rows="3" maxlength="4000">${esc(report?.comments??'')}</textarea></label>
+              <div class="report-footer"><p class="muted">Saved results appear in the family’s Mobsie Connect app.</p><button type="submit" class="btn btn-primary">Save &amp; Send report</button></div>`}
+          </${tag}>`;
+  }
+
   Pages.reports={
     render(){
       return `
@@ -1975,6 +2034,10 @@ Pages['daily-activity'] = {
           </header>
           <section class="card" data-report-history-view>
             <div class="card-head"><div><h3>Previous reports</h3><p class="sub">Open a saved report from any school year or term.</p></div></div>
+            <div class="report-history-filters" role="group" aria-label="Filter previous reports">
+              <label>Campus<select class="input" data-report-history-filter="campus"><option value="">All campuses</option></select></label>
+              <label>Stage<select class="input" data-report-history-filter="stage"><option value="">All stages</option></select></label>
+            </div>
             <div data-report-history aria-live="polite"></div>
           </section>
           <section class="report-editor-view" data-report-editor-view hidden>
@@ -1985,13 +2048,19 @@ Pages['daily-activity'] = {
             <div class="card report-controls">
               <label>School year<input class="input" type="number" min="2027" max="2200" value="${reportSelection.year}" data-report-year></label>
               <div class="report-period"><span>Reporting term</span><div class="report-terms" role="group" aria-label="Reporting term">${[1,2,3,4].map(term=>`<button type="button" class="btn" data-report-term="${term}">Term ${term}</button>`).join('')}</div></div>
-              <label>Class<select class="input" data-report-filter="className" disabled><option value="">All classes</option></select></label>
-              <label>Grade<select class="input" data-report-filter="grade" disabled><option value="">All grades</option></select></label>
+              <label>Campus<select class="input" data-report-filter="campus" disabled><option value="">All campuses</option></select></label>
               <label>Stage<select class="input" data-report-filter="stage" disabled><option value="">All stages</option></select></label>
               <label>Learner<select class="input" data-report-learner disabled><option value="">Choose a learner</option></select></label>
             </div>
             <div class="report-status" role="status" data-report-status></div>
             <div data-report-editor></div>
+          </section>
+          <section class="report-editor-view" data-report-viewer hidden>
+            <div class="report-toolbar">
+              <button class="btn btn-ghost" type="button" data-report-view-back>Back to previous reports</button>
+              <a class="btn btn-primary" data-report-download hidden>${MCIcon('download')} Download PDF</a>
+            </div>
+            <div data-report-view-body></div>
           </section>
         </div>`;
     },
@@ -2005,21 +2074,45 @@ Pages['daily-activity'] = {
       const exportButton=root.querySelector('[data-report-export]');
       const terms=[...root.querySelectorAll('[data-report-term]')];
       const filterFields=[...root.querySelectorAll('[data-report-filter]')];
+      const historyFields=[...root.querySelectorAll('[data-report-history-filter]')];
       const generate=root.querySelector('[data-report-generate]');
       const back=root.querySelector('[data-report-back]');
       const historyView=root.querySelector('[data-report-history-view]');
       const editorView=root.querySelector('[data-report-editor-view]');
       const historyHost=root.querySelector('[data-report-history]');
-      let learners=[],savedHistory=[],loadId=0,historyId=0,historyState='loading',loadingLearners=true,saving=false;
-      const reportBands=['Stage 1 & 2','Stage 3 & 4','Grade R'];
-      // Use the same band that supplied the learner's skills, including saved reports.
-      const filterValue=(learner,key)=>key==='stage'?(learner.band||''):stageLabel(learner[key]);
-      const matchesFilters=(learner,except)=>filterFields.every(field=>{
-        const key=field.dataset.reportFilter;
-        return key===except||!reportSelection[key]||filterValue(learner,key)===reportSelection[key];
-      });
+      const viewer=root.querySelector('[data-report-viewer]');
+      const viewerBack=root.querySelector('[data-report-view-back]');
+      const viewerBody=root.querySelector('[data-report-view-body]');
+      const download=root.querySelector('[data-report-download]');
+      let learners=[],savedHistory=[],loadId=0,viewId=0,historyId=0,historyState='loading',loadingLearners=true,saving=false;
+      const campusKey=row=>row.branchId
+        ||(DB.branches||[]).find(branch=>branch.name===row.branchName)?.id||row.branchName||'';
+      const matchesFilters=(row,filters=reportSelection)=>
+        (!filters.campus||campusKey(row)===filters.campus)
+        &&(!filters.stage||reportPlacementStage(row)===filters.stage);
+      const fillFilters=(fields,selection,fieldName,rows)=>{
+        const assignedCampus=window.MobsieSession?.branchId;
+        const campuses=new Map((DB.branches||[]).filter(branch=>!assignedCampus||branch.id===assignedCampus)
+          .map(branch=>[branch.id,branch.name]));
+        rows.forEach(row=>{if(campusKey(row)&&row.branchName)campuses.set(campusKey(row),row.branchName);});
+        const options={
+          campus:[...campuses.entries()].sort((a,b)=>a[1].localeCompare(b[1],'en-ZA',{numeric:true})),
+          stage:individualReportStages.map(stage=>[stage,stage]),
+        };
+        fields.forEach(field=>{
+          const key=field.dataset[fieldName];
+          const choices=options[key];
+          if(!choices.some(([value])=>value===selection[key]))selection[key]='';
+          const all=key==='campus'?'All campuses':'All stages';
+          field.innerHTML=`<option value="">${all}</option>${choices.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('')}`;
+          field.value=selection[key];
+          field.disabled=!choices.length;
+        });
+      };
+      const refreshFilters=()=>fillFilters(filterFields,reportSelection,'reportFilter',learners);
       const showEditor=()=>{
         historyView.hidden=true;
+        viewer.hidden=true;
         editorView.hidden=false;
         generate.hidden=true;
         load();
@@ -2027,11 +2120,40 @@ Pages['daily-activity'] = {
       };
       const showHistory=()=>{
         ++loadId;
+        ++viewId;
+        viewer.hidden=true;
         historyView.hidden=false;
         editorView.hidden=true;
         generate.hidden=false;
         editor.replaceChildren();
         generate.focus();
+      };
+      const openReport=async row=>{
+        if(saving)return;
+        const id=++viewId;
+        historyView.hidden=true;
+        editorView.hidden=true;
+        generate.hidden=true;
+        viewer.hidden=false;
+        download.hidden=true;
+        download.removeAttribute('href');
+        viewerBody.innerHTML='<p class="card report-empty" role="status">Loading report…</p>';
+        viewerBack.focus();
+        const url=`/api/reports/development/?year=${row.year}&term=${row.term}&studentId=${encodeURIComponent(row.id)}`;
+        try{
+          const {data}=await MobsieApi.request(url);
+          if(id!==viewId||!root.isConnected)return;
+          const learner=data.find(item=>item.id===row.id&&item.report);
+          if(!learner)throw new Error('The saved report could not be found.');
+          viewerBody.innerHTML=reportCard(learner,row.year,row.term,true);
+          download.href=url+'&format=pdf';
+          download.hidden=false;
+        }catch(error){
+          if(id!==viewId||!root.isConnected)return;
+          viewerBody.innerHTML='<div class="card report-empty"><p role="alert"></p><button class="btn btn-ghost" type="button">Retry</button></div>';
+          viewerBody.querySelector('p').textContent=error.message;
+          viewerBody.querySelector('button').addEventListener('click',()=>openReport(row));
+        }
       };
       const refreshHistory=()=>{
         if(historyState==='loading'){
@@ -2043,49 +2165,35 @@ Pages['daily-activity'] = {
           historyHost.querySelector('button').addEventListener('click',loadHistory);
           return;
         }
-        const rows=savedHistory;
+        const rows=savedHistory.filter(row=>matchesFilters(row,reportHistoryFilters));
         if(!rows.length){
-          historyHost.innerHTML='<p class="report-empty muted">Saved reports will appear here.</p>';
+          historyHost.innerHTML=`<p class="report-empty muted">${savedHistory.length?'No saved reports match this campus and stage.':'Saved reports will appear here.'}</p>`;
           return;
         }
-        const open=row=>{
+        const edit=row=>{
           if(saving)return;
           reportSelection.year=row.year;
           reportSelection.term=row.term;
-          Object.assign(reportSelection,{studentId:row.id,className:'',grade:'',stage:''});
+          Object.assign(reportSelection,{studentId:row.id,campus:'',stage:''});
           year.value=String(row.year);
           showEditor();
         };
-        historyHost.innerHTML=UI.table({model:false,pageSize:8,rows,onRow:open,onAction:(_,row)=>open(row),
+        historyHost.innerHTML=UI.table({model:false,pageSize:8,tableCls:'reports-history-table',rows,onRow:openReport,onAction:(action,row)=>{if(action==='edit')edit(row);else openReport(row);},
           columns:[
             {key:'name',label:'Learner',render:row=>UI.personCell(row.name,row.branchName)},
             {key:'className',label:'Class',render:row=>esc(stageLabel(row.className)||'—')},
-            {key:'grade',label:'Grade',render:row=>esc(stageLabel(row.grade)||'—')},
+            {key:'grade',label:'Stage',render:row=>esc(reportPlacementStage(row)||'—')},
             {key:'year',label:'Year'},
             {key:'term',label:'Term',render:row=>`Term ${row.term}`},
             {key:'teacherName',label:'Teacher'},
             {key:'savedAt',label:'Last saved',render:row=>esc(new Date(row.savedAt).toLocaleDateString('en-ZA'))},
-            {label:'Actions',sortable:false,render:()=>'<button type="button" class="btn btn-ghost btn-sm" data-table-action="open">Open</button>'},
+            {label:'Actions',sortable:false,render:()=>`<div class="report-row-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-table-action="edit">Edit report</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-table-action="open">Open report</button>
+            </div>`},
           ],
         });
         UI.hydrate(historyHost);
-      };
-      const refreshFilters=()=>{
-        const inBand=learners.filter(row=>!reportSelection.stage||row.band===reportSelection.stage);
-        if(!inBand.some(row=>filterValue(row,'className')===reportSelection.className))reportSelection.className='';
-        if(!inBand.some(row=>(!reportSelection.className||filterValue(row,'className')===reportSelection.className)
-          &&filterValue(row,'grade')===reportSelection.grade))reportSelection.grade='';
-
-        filterFields.forEach(field=>{
-          const key=field.dataset.reportFilter;
-          const labels=key==='stage'?reportBands:[...new Set(
-            inBand.filter(row=>matchesFilters(row,key)).map(row=>filterValue(row,key)).filter(Boolean),
-          )].sort((a,b)=>a.localeCompare(b,'en-ZA',{numeric:true}));
-          const all={className:'All classes',grade:'All grades',stage:'All stages'}[key];
-          field.innerHTML=`<option value="">${all}</option>${labels.map(label=>`<option value="${esc(label)}">${esc(label)}</option>`).join('')}`;
-          field.value=reportSelection[key];
-          field.disabled=!labels.length;
-        });
       };
       const refreshPicker=()=>{
         if(loadingLearners)return;
@@ -2107,6 +2215,7 @@ Pages['daily-activity'] = {
           if(id!==historyId||!root.isConnected)return;
           savedHistory=data;
           historyState='ready';
+          fillFilters(historyFields,reportHistoryFilters,'reportHistoryFilter',savedHistory);
         } catch {
           if(id!==historyId)return;
           historyState='error';
@@ -2119,43 +2228,8 @@ Pages['daily-activity'] = {
           editor.innerHTML=`<div class="card report-empty">${learner?'Assign the learner to Stage 1–4 or Grade R to open a report card.':learners.some(item=>matchesFilters(item))?'Choose a learner to open their report card.':'No learners match these filters for this term.'}</div>`;
           return;
         }
-        const report=learner.report;
         const term=reportSelection.term;
-        editor.innerHTML=`
-          <form class="card report-form">
-            <header class="report-summary">
-              <div>
-                <p class="report-eyebrow">${reportSelection.year} · Term ${term}</p>
-                <h2>Child Development Report Card</h2>
-                <p class="report-band">${esc(learner.band)}</p>
-              </div>
-              <span class="report-completion"></span>
-            </header>
-            <dl class="report-learner-details">
-              <div><dt>Child’s name</dt><dd>${esc(learner.name)}</dd></div>
-              <div><dt>Birth date</dt><dd>${esc(learner.dateOfBirth?new Date(learner.dateOfBirth+'T00:00:00').toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'}):'—')}</dd></div>
-              <div><dt>Branch</dt><dd>${esc(learner.branchName)}</dd></div>
-              <div><dt>Stage / Class</dt><dd>${esc(stageLabel(learner.className||learner.grade))}</dd></div>
-              <div><dt>Teacher</dt><dd data-report-teacher>${esc(report?.teacherName||window.MobsieSession?.name||'—')}</dd></div>
-            </dl>
-            ${term%2===1?`<p class="report-template-note">Term ${term} uses the Term ${term+1} reference skills until its own template is available.</p>`:''}
-            <div class="report-legend">${Object.entries(reportMarks).map(([mark,label])=>`<span data-mark="${mark}"><strong>${mark}</strong> ${label}</span>`).join('')}</div>
-            <p class="report-instruction">Choose one rating per skill. Leave unobserved skills blank.</p>
-            <div class="report-groups">
-              <div class="report-table-heading"><span>Developmental skills</span><span>Rating</span></div>
-              <label class="report-skill report-absence"><span>Days absent this term</span><input class="input" name="daysAbsent" type="number" min="0" max="366" placeholder="—" value="${report?.daysAbsent??''}"></label>
-              ${learner.groups.map((group,index)=>`
-                <section class="report-group" data-tone="${index}">
-                  <h3>${esc(group.title)}</h3>
-                  ${group.skills.map(skill=>`<label class="report-skill"><span>${esc(skill.label)}</span><select class="input" name="${skill.id}" data-skill>
-                    <option value="">— Unobserved</option>
-                    ${Object.entries(reportMarks).map(([mark,label])=>`<option value="${mark}" ${report?.ratings[skill.id]===mark?'selected':''}>${mark} ${label}</option>`).join('')}
-                  </select></label>`).join('')}
-                </section>`).join('')}
-            </div>
-            <label class="report-notes">Teacher’s comments<textarea class="input" name="comments" rows="3" maxlength="4000">${esc(report?.comments??'')}</textarea></label>
-            <div class="report-footer"><p class="muted">Saved results appear in the family’s Mobsie Connect app.</p><button type="submit" class="btn btn-primary">Save report</button></div>
-          </form>`;
+        editor.innerHTML=reportCard(learner,reportSelection.year,term);
         const form=editor.querySelector('form');
         const fields=[...form.querySelectorAll('[data-skill]')];
         const count=()=>{
@@ -2186,6 +2260,7 @@ Pages['daily-activity'] = {
             const updated={...learner,year:reportSelection.year,term,
               savedAt:result.data.revision,teacherName:result.data.teacherName};
             savedHistory=[updated,...savedHistory.filter(row=>row.id!==updated.id||row.year!==updated.year||row.term!==updated.term)];
+            fillFilters(historyFields,reportHistoryFilters,'reportHistoryFilter',savedHistory);
             refreshHistory();
             UI.toast('Report saved and available in the app.');
             showHistory();
@@ -2271,10 +2346,16 @@ Pages['daily-activity'] = {
           rows.map(row=>row.map(value=>spreadsheetCell(typeof value==='string'?value.replace(/\r\n?/g,'\n'):value))));
       });
       generate.addEventListener('click',()=>{
-        Object.assign(reportSelection,{studentId:'',className:'',grade:'',stage:''});
+        Object.assign(reportSelection,{studentId:'',campus:'',stage:''});
         showEditor();
       });
       back.addEventListener('click',()=>{if(!saving)showHistory();});
+      viewerBack.addEventListener('click',showHistory);
+      historyFields.forEach(field=>field.addEventListener('change',()=>{
+        reportHistoryFilters[field.dataset.reportHistoryFilter]=field.value;
+        refreshHistory();
+      }));
+      fillFilters(historyFields,reportHistoryFilters,'reportHistoryFilter',savedHistory);
       loadHistory();
     }
   };

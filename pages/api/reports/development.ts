@@ -2,10 +2,11 @@ import { apiHandler } from "@/server/api";
 import { requireDashboardPermission } from "@/server/auth";
 import { query } from "@/server/db";
 import { learnerBand, reportColumns, reportGroups, reportInput, reportPeriod, type Report } from "@/server/developmentReports";
+import { developmentReportPdf } from "@/server/developmentReportPdf";
 import { AppError } from "@/server/errors";
 import { requireTeacherScope, teacherCanAccessClass } from "@/server/teacherScope";
 
-type Learner = { id: string; name: string; grade: string; className: string; branchName: string; dateOfBirth: string };
+type Learner = { id: string; name: string; grade: string; className: string; branchId: string; branchName: string; dateOfBirth: string };
 
 export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL", "TEACHER"] },
   async (req, res, { user }) => {
@@ -16,7 +17,7 @@ export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL
       const { rows } = await query<Omit<Learner, "dateOfBirth"> & {
         year: number; term: number; teacherName: string; savedAt: string;
       }>(`
-        SELECT s.id,s.name,s.grade,s.class_name AS "className",b.name AS "branchName",
+        SELECT s.id,s.name,s.grade,s.class_name AS "className",s.branch_id AS "branchId",b.name AS "branchName",
                r.year,r.term,
                r.teacher_name AS "teacherName",r.updated_at::text AS "savedAt"
           FROM development_reports r
@@ -30,8 +31,11 @@ export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL
     }
     const input = req.method === "PUT" ? reportInput.parse(req.body) : null;
     const { year, term } = input ?? reportPeriod.parse(req.query);
+    const studentId = input?.studentId ?? reportInput.shape.studentId.optional().parse(req.query.studentId);
+    const download = !input && req.query.format === "pdf";
+    if (download && !studentId) throw new AppError(400, "LEARNER_REQUIRED", "Choose a learner report to download.");
     const { rows } = await query<Learner>(`
-      SELECT s.id,s.name,s.grade,s.class_name AS "className",b.name AS "branchName",
+      SELECT s.id,s.name,s.grade,s.class_name AS "className",s.branch_id AS "branchId",b.name AS "branchName",
              s.date_of_birth::text AS "dateOfBirth"
         FROM students s JOIN branches b ON b.id=s.branch_id
        WHERE s.tenant_id=$1 AND ($2::uuid IS NULL OR s.branch_id=$2)
@@ -41,7 +45,7 @@ export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL
            WHERE r.tenant_id=s.tenant_id AND r.student_id=s.id AND r.year=$4 AND r.term=$5
          ))
        ORDER BY s.name,s.id
-    `, [staff.tenantId, scope?.branchId ?? staff.branchId ?? null, input?.studentId ?? null, year, term]);
+    `, [staff.tenantId, scope?.branchId ?? staff.branchId ?? null, studentId ?? null, year, term]);
     const learners = rows.filter((row) => teacherCanAccessClass(scope, row.grade, row.className));
     const { rows: saved } = await query<Report>(`
       SELECT ${reportColumns} FROM development_reports r
@@ -75,6 +79,17 @@ export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL
         input.comments, input.daysAbsent, staff.name, input.revision]);
       if (!result.rows[0]) throw new AppError(409, "REPORT_CHANGED", "Reload this term before saving.");
       res.status(200).json({ ok: true, data: result.rows[0] });
+      return;
+    }
+
+    if (download) {
+      const learner = learners[0];
+      const report = learner && reports.get(learner.id);
+      if (!report) throw new AppError(404, "REPORT_NOT_FOUND", "The saved report could not be found.");
+      const pdf = developmentReportPdf(learner, report, year, term);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="development-report-${year}-term-${term}-${learner.id}.pdf"`);
+      res.status(200).end(pdf);
       return;
     }
 
