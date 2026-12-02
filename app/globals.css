@@ -1175,7 +1175,8 @@ table.mc thead th.num{text-align:right}
 .report-status[data-state="error"] { background: #fff0e9; color: #813b24; }
 .report-status[data-state="success"] { background: #e8f5ed; color: #205c38; }
 .report-empty, .report-form { padding: clamp(15px, 3vw, 26px); }
-.report-summary { position: relative; padding-bottom: 16px; border-bottom: 4px solid transparent; border-image: linear-gradient(90deg,#10a2c5,#63a541,#f68a25,#dc388c,#633396) 1; }
+.report-summary { position:relative; padding-bottom:20px; }
+.report-summary::after { content:""; position:absolute; inset:auto 0 0; height:4px; background:linear-gradient(90deg,#10a2c5,#63a541,#f68a25,#dc388c,#633396); }
 .report-summary h2 { color: #503181; font-size: clamp(20px, 3vw, 29px); margin: 0; }
 .report-eyebrow { font-size: 13px; color: #553589; font-weight: 750; margin: 0 0 4px; }
 .report-band { margin: 5px 0 0; color: #176853; font-weight: 750; }
@@ -1292,4 +1293,7 @@ table.mc thead th.num{text-align:right}
 .report-row-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .report-row-actions .btn { white-space:nowrap; }
 .report-read-rating { display:inline-block; padding:7px 10px; border-radius:8px; justify-self:start; }
-.report-read-comment { margin:0; padding:12px; color:var(--ink-900); border:1px solid #e0dbea; border-radius:9px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.report-read-comment { margin:0; padding:12px; color:var(--ink-900); border:1px solid #e0dbea; border-radius:9px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+
+.report-pdf-preview { position:fixed; inset:0 auto auto -12000px; width:900px; pointer-events:none; }
+.report-pdf-preview .report-form { box-shadow:none; }

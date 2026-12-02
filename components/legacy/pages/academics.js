@@ -2058,7 +2058,7 @@ Pages['daily-activity'] = {
           <section class="report-editor-view" data-report-viewer hidden>
             <div class="report-toolbar">
               <button class="btn btn-ghost" type="button" data-report-view-back>Back to previous reports</button>
-              <a class="btn btn-primary" data-report-download hidden>${MCIcon('download')} Download PDF</a>
+              <button type="button" class="btn btn-primary" data-report-download hidden>${MCIcon('download')} Download PDF</button>
             </div>
             <div data-report-view-body></div>
           </section>
@@ -2084,6 +2084,23 @@ Pages['daily-activity'] = {
       const viewerBack=root.querySelector('[data-report-view-back]');
       const viewerBody=root.querySelector('[data-report-view-body]');
       const download=root.querySelector('[data-report-download]');
+      let downloadFilename='';
+      download.addEventListener('click',async()=>{
+        const card=viewerBody.querySelector('.report-form');
+        if(!card||!downloadFilename)return;
+        download.disabled=true;
+        const label=download.innerHTML;
+        download.textContent='Preparing PDF…';
+        try{
+          const {downloadReportCard}=await import('../report-card-download');
+          await downloadReportCard(card,downloadFilename);
+        }catch{
+          UI.toast('Could not create the report PDF. Please try again.','alert');
+        }finally{
+          download.innerHTML=label;
+          download.disabled=false;
+        }
+      });
       let learners=[],savedHistory=[],loadId=0,viewId=0,historyId=0,historyState='loading',loadingLearners=true,saving=false;
       const campusKey=row=>row.branchId
         ||(DB.branches||[]).find(branch=>branch.name===row.branchName)?.id||row.branchName||'';
@@ -2136,7 +2153,7 @@ Pages['daily-activity'] = {
         generate.hidden=true;
         viewer.hidden=false;
         download.hidden=true;
-        download.removeAttribute('href');
+        downloadFilename='';
         viewerBody.innerHTML='<p class="card report-empty" role="status">Loading report…</p>';
         viewerBack.focus();
         const url=`/api/reports/development/?year=${row.year}&term=${row.term}&studentId=${encodeURIComponent(row.id)}`;
@@ -2146,7 +2163,7 @@ Pages['daily-activity'] = {
           const learner=data.find(item=>item.id===row.id&&item.report);
           if(!learner)throw new Error('The saved report could not be found.');
           viewerBody.innerHTML=reportCard(learner,row.year,row.term,true);
-          download.href=url+'&format=pdf';
+          downloadFilename=`development-report-${row.year}-term-${row.term}-${row.id}.pdf`;
           download.hidden=false;
         }catch(error){
           if(id!==viewId||!root.isConnected)return;
