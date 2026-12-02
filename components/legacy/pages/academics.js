@@ -2011,14 +2011,9 @@ Pages['daily-activity'] = {
       const editorView=root.querySelector('[data-report-editor-view]');
       const historyHost=root.querySelector('[data-report-history]');
       let learners=[],savedHistory=[],loadId=0,historyId=0,historyState='loading',loadingLearners=true,saving=false;
-      const filterValue=(learner,key)=>{
-        if(key!=='stage')return stageLabel(learner[key]);
-        for(const value of [learner.className,learner.grade]){
-          const stage=stageLabel(value).match(/\bStage [1-4]\b|\bGrade R\b/);
-          if(stage)return stage[0];
-        }
-        return '';
-      };
+      const reportBands=['Stage 1 & 2','Stage 3 & 4','Grade R'];
+      // Use the same band that supplied the learner's skills, including saved reports.
+      const filterValue=(learner,key)=>key==='stage'?(learner.band||''):stageLabel(learner[key]);
       const matchesFilters=(learner,except)=>filterFields.every(field=>{
         const key=field.dataset.reportFilter;
         return key===except||!reportSelection[key]||filterValue(learner,key)===reportSelection[key];
@@ -2076,16 +2071,20 @@ Pages['daily-activity'] = {
         UI.hydrate(historyHost);
       };
       const refreshFilters=()=>{
-        const options=learners;
+        const inBand=learners.filter(row=>!reportSelection.stage||row.band===reportSelection.stage);
+        if(!inBand.some(row=>filterValue(row,'className')===reportSelection.className))reportSelection.className='';
+        if(!inBand.some(row=>(!reportSelection.className||filterValue(row,'className')===reportSelection.className)
+          &&filterValue(row,'grade')===reportSelection.grade))reportSelection.grade='';
+
         filterFields.forEach(field=>{
           const key=field.dataset.reportFilter;
-          const labels=[...new Set(options.filter(row=>matchesFilters(row,key)).map(row=>filterValue(row,key)).filter(Boolean))]
-            .sort((a,b)=>a.localeCompare(b,'en-ZA',{numeric:true}));
+          const labels=key==='stage'?reportBands:[...new Set(
+            inBand.filter(row=>matchesFilters(row,key)).map(row=>filterValue(row,key)).filter(Boolean),
+          )].sort((a,b)=>a.localeCompare(b,'en-ZA',{numeric:true}));
           const all={className:'All classes',grade:'All grades',stage:'All stages'}[key];
           field.innerHTML=`<option value="">${all}</option>${labels.map(label=>`<option value="${esc(label)}">${esc(label)}</option>`).join('')}`;
-          if(reportSelection[key]&&!labels.includes(reportSelection[key]))field.add(new Option(reportSelection[key],reportSelection[key]));
           field.value=reportSelection[key];
-          field.disabled=!labels.length&&!reportSelection[key];
+          field.disabled=!labels.length;
         });
       };
       const refreshPicker=()=>{
