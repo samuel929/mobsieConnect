@@ -10,7 +10,9 @@ export const ratingLabels = {
 
 export const reportPeriod = z.object({
   year: z.coerce.number().int().min(2027).max(2200),
-  term: z.coerce.number().int().min(1).max(4),
+  term: z.coerce.number().int().refine((term) => term === 2 || term === 4, {
+    message: "Progress reports are only available for Term 2 and Term 4.",
+  }),
 });
 
 export const reportInput = reportPeriod.extend({
@@ -49,7 +51,7 @@ export function learnerBand(...classes: string[]): Band | null {
 }
 
 export function reportGroups(term: number, band: Band) {
-  return templates[term <= 2 ? "2" : "4"][band].map((group, groupIndex) => ({
+  return templates[term === 2 ? "2" : "4"][band].map((group, groupIndex) => ({
     title: group.title,
     skills: group.skills.map((label, skillIndex) => ({ id: `${groupIndex + 1}.${skillIndex + 1}`, label })),
   }));

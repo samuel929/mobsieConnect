@@ -1964,7 +1964,7 @@ Pages['daily-activity'] = {
 
   /* ---------- Reports ---------- */
   const reportMarks={'✓':'Exceeds expectations',O:'Age-appropriate',X:'Needs assistance'};
-  const reportSelection={year:Math.max(2027,new Date().getFullYear()),term:1,studentId:'',campus:'',stage:''};
+  const reportSelection={year:Math.max(2027,new Date().getFullYear()),term:2,studentId:'',campus:'',stage:''};
   const reportHistoryFilters={campus:'',stage:''};
   const individualReportStages=['Stage 1','Stage 2','Stage 3','Stage 4','Grade R'];
   const reportPlacementStage=row=>{
@@ -1998,7 +1998,6 @@ Pages['daily-activity'] = {
               <div><dt>Stage / Class</dt><dd>${esc(stageLabel(learner.className||learner.grade))}</dd></div>
               <div><dt>Teacher</dt><dd data-report-teacher>${esc(report?.teacherName||window.MobsieSession?.name||'—')}</dd></div>
             </dl>
-            ${term%2===1?`<p class="report-template-note">Term ${term} uses the Term ${term+1} reference skills until its own template is available.</p>`:''}
             <div class="report-legend">${Object.entries(reportMarks).map(([mark,label])=>`<span data-mark="${mark}"><strong>${mark}</strong> ${label}</span>`).join('')}</div>
             ${readOnly?'':'<p class="report-instruction">Choose one rating per skill. Leave unobserved skills blank.</p>'}
             <div class="report-groups">
@@ -2047,7 +2046,7 @@ Pages['daily-activity'] = {
             </div>
             <div class="card report-controls">
               <label>School year<input class="input" type="number" min="2027" max="2200" value="${reportSelection.year}" data-report-year></label>
-              <div class="report-period"><span>Reporting term</span><div class="report-terms" role="group" aria-label="Reporting term">${[1,2,3,4].map(term=>`<button type="button" class="btn" data-report-term="${term}">Term ${term}</button>`).join('')}</div></div>
+              <div class="report-period"><span>Reporting term</span><div class="report-terms" role="group" aria-label="Reporting term">${[2,4].map(term=>`<button type="button" class="btn" data-report-term="${term}">Term ${term}</button>`).join('')}</div></div>
               <label>Campus<select class="input" data-report-filter="campus" disabled><option value="">All campuses</option></select></label>
               <label>Stage<select class="input" data-report-filter="stage" disabled><option value="">All stages</option></select></label>
               <label>Learner<select class="input" data-report-learner disabled><option value="">Choose a learner</option></select></label>

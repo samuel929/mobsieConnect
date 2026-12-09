@@ -3,13 +3,31 @@ import { query } from "./db";
 type Token = { token: string };
 type Ticket = { status: "ok" | "error"; message?: string; details?: { error?: string } };
 
-export async function sendExpoPush(input: { tenantId:string; branchId?:string|null; parentAccountId?:string|null; title:string; body:string; data?:Record<string,unknown> }) {
+export type ExpoPushInput = {
+  tenantId: string;
+  branchId?: string | null;
+  parentAccountId?: string | null;
+  notificationId?: string | null;
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
+};
+
+export async function sendExpoPush(input: ExpoPushInput) {
   const tokens=await query<Token>(`SELECT DISTINCT t.expo_push_token AS token FROM mobile_push_tokens t
     JOIN parent_accounts p ON p.id=t.parent_account_id
     WHERE t.tenant_id=$1 AND t.is_active=true AND p.is_active=true
       AND ($3::uuid IS NULL OR t.parent_account_id=$3)
+      AND ($4::uuid IS NULL OR EXISTS(
+        SELECT 1 FROM mobile_notification_deliveries d
+        WHERE d.notification_id=$4 AND d.parent_account_id=t.parent_account_id))
       AND ($2::uuid IS NULL OR p.preferred_branch_id=$2 OR EXISTS(
-        SELECT 1 FROM students s WHERE s.parent_account_id=p.id AND s.branch_id=$2))`,[input.tenantId,input.branchId??null,input.parentAccountId??null]);
+        SELECT 1 FROM students s WHERE s.parent_account_id=p.id AND s.branch_id=$2))`,[
+    input.tenantId,
+    input.branchId??null,
+    input.parentAccountId??null,
+    input.notificationId??null,
+  ]);
   let sent=0,failed=0;
   for(let i=0;i<tokens.rows.length;i+=100){
     const batch=tokens.rows.slice(i,i+100);
@@ -61,7 +79,10 @@ export async function createAndSendNotification(input:{tenantId:string;branchId?
   );
   if(row.rows[0].status==="SENT") return {id:row.rows[0].id,sent:0,failed:0,scheduled:false,duplicate:true};
   if(scheduled) return {id:row.rows[0].id,sent:0,failed:0,scheduled:true};
-  const delivery=await sendExpoPush(input);
+  // Always bind a persisted notification to its explicit delivery rows. This
+  // prevents a missing optional parent filter from widening a private push to
+  // every parent in a branch or tenant.
+  const delivery=await sendExpoPush({...input,notificationId:row.rows[0].id});
   await query("UPDATE mobile_notifications SET status=$2,sent_at=now(),sent_count=$3,failed_count=$4 WHERE id=$1",[row.rows[0].id,delivery.failed>0&&delivery.sent===0?"FAILED":"SENT",delivery.sent,delivery.failed]);
   return {id:row.rows[0].id,...delivery,scheduled:false};
 }

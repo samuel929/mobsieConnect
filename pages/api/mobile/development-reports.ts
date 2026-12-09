@@ -12,7 +12,7 @@ export default apiHandler<unknown>({ methods: ["GET"], auth: false }, async (req
       FROM development_reports r
       JOIN students s ON s.id=r.student_id AND s.tenant_id=r.tenant_id
       LEFT JOIN applications a ON a.id=s.application_id AND a.tenant_id=s.tenant_id
-     WHERE r.tenant_id=$1 AND r.student_id=$3
+     WHERE r.tenant_id=$1 AND r.student_id=$3 AND r.term IN (2,4)
        AND (s.parent_account_id=$2 OR (s.parent_account_id IS NULL AND a.parent_account_id=$2))
      ORDER BY r.year DESC,r.term DESC
   `, [parent.tenantId, parent.id, studentId]);

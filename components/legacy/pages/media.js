@@ -62,6 +62,72 @@ window.Pages=window.Pages||{};
     }
   }
 
+  function openGalleryLightbox(photos,startIndex,albumName){
+    if(!photos.length)return;
+    let index=Math.max(0,Math.min(startIndex,photos.length-1));
+    let touchStartX=null;
+    const previousOverflow=document.body.style.overflow;
+    const viewer=document.createElement('div');
+    viewer.className='gallery-lightbox';
+    viewer.setAttribute('role','dialog');
+    viewer.setAttribute('aria-modal','true');
+    viewer.setAttribute('aria-label',`${albumName} image viewer`);
+    viewer.innerHTML=`
+      <div class="gallery-lightbox__top">
+        <div class="gallery-lightbox__title">${esc(albumName)}</div>
+        <button type="button" class="gallery-lightbox__close" aria-label="Close image viewer">${MCIcon('x')}</button>
+      </div>
+      <button type="button" class="gallery-lightbox__nav gallery-lightbox__prev" aria-label="Previous image">‹</button>
+      <div class="gallery-lightbox__stage">
+        <img class="gallery-lightbox__image" alt="">
+      </div>
+      <button type="button" class="gallery-lightbox__nav gallery-lightbox__next" aria-label="Next image">›</button>
+      <div class="gallery-lightbox__counter" aria-live="polite"></div>`;
+    const image=viewer.querySelector('.gallery-lightbox__image');
+    const counter=viewer.querySelector('.gallery-lightbox__counter');
+    const previous=viewer.querySelector('.gallery-lightbox__prev');
+    const next=viewer.querySelector('.gallery-lightbox__next');
+    const render=()=>{
+      image.classList.remove('is-zoomed');
+      image.src=photos[index].url;
+      image.alt=`${albumName} photo ${index+1} of ${photos.length}`;
+      counter.textContent=`${index+1} / ${photos.length}`;
+      previous.hidden=photos.length<2;
+      next.hidden=photos.length<2;
+    };
+    const move=direction=>{
+      index=(index+direction+photos.length)%photos.length;
+      render();
+    };
+    const close=()=>{
+      document.removeEventListener('keydown',onKeyDown);
+      document.body.style.overflow=previousOverflow;
+      viewer.remove();
+    };
+    const onKeyDown=event=>{
+      if(event.key==='Escape')close();
+      if(event.key==='ArrowLeft')move(-1);
+      if(event.key==='ArrowRight')move(1);
+    };
+    viewer.querySelector('.gallery-lightbox__close').addEventListener('click',close);
+    previous.addEventListener('click',()=>move(-1));
+    next.addEventListener('click',()=>move(1));
+    image.addEventListener('click',()=>image.classList.toggle('is-zoomed'));
+    viewer.addEventListener('click',event=>{if(event.target===viewer)close();});
+    viewer.addEventListener('touchstart',event=>{touchStartX=event.changedTouches[0]?.clientX??null;},{passive:true});
+    viewer.addEventListener('touchend',event=>{
+      if(touchStartX===null)return;
+      const distance=(event.changedTouches[0]?.clientX??touchStartX)-touchStartX;
+      touchStartX=null;
+      if(Math.abs(distance)>55)move(distance>0?-1:1);
+    },{passive:true});
+    document.addEventListener('keydown',onKeyDown);
+    document.body.style.overflow='hidden';
+    document.body.appendChild(viewer);
+    render();
+    viewer.querySelector('.gallery-lightbox__close').focus();
+  }
+
   // Decorative album art — layered SVG, no external images
   function albumArt(a,seed){
     const cover=albumPhotos(a)[0]?.url;
@@ -234,13 +300,18 @@ window.Pages=window.Pages||{};
             ${UI.dl([['School',esc(a.school)],['Branch',esc(a.branch)],['Photos',String(photos.length)],['Uploaded',esc(a.date)],['Visibility','Parents of tagged classes'],['Approved by','Branch principal']])}
             <div class="divider"></div>
             <div class="grid cards-3" style="gap:8px">${photos.map((photo,i)=>`
-              <div style="border-radius:12px;overflow:hidden;aspect-ratio:1;position:relative">
-                <img src="${esc(photo.url)}" alt="${esc(a.name)} photo ${i+1}" style="width:100%;height:100%;object-fit:cover">
+              <div class="gallery-detail-photo-wrap">
+                <button type="button" class="gallery-detail-photo" data-album-photo-view="${i}" aria-label="View photo ${i+1} full screen">
+                  <img src="${esc(photo.url)}" alt="${esc(a.name)} photo ${i+1}">
+                </button>
                 <button type="button" class="icon-btn" data-album-photo-delete="${i}" aria-label="Delete photo ${i+1}" title="Delete this image" style="position:absolute;right:8px;top:8px;background:rgba(17,24,39,.82);color:#fff;border-color:rgba(255,255,255,.3)">${MCIcon('trash')}</button>
               </div>`).join('')}</div>`,
           foot:`<button class="btn btn-ghost" id="albDl">${MCIcon('download')} Download</button>
                 <button class="btn btn-primary" id="albShare">${MCIcon('campaigns')} Share to Parents</button>`,
           mount(r,close){
+            r.querySelectorAll('[data-album-photo-view]').forEach(button=>button.addEventListener('click',()=>{
+              openGalleryLightbox(photos,Number(button.dataset.albumPhotoView),a.name);
+            }));
             r.querySelectorAll('[data-album-photo-delete]').forEach(button=>button.addEventListener('click',()=>{
               const photoIndex=Number(button.dataset.albumPhotoDelete);
               const photo=albumPhotos(a)[photoIndex];

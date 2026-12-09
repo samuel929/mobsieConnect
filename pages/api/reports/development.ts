@@ -23,7 +23,8 @@ export default apiHandler<unknown>({ methods: ["GET", "PUT"], roles: ["PRINCIPAL
           FROM development_reports r
           JOIN students s ON s.id=r.student_id AND s.tenant_id=r.tenant_id
           JOIN branches b ON b.id=s.branch_id
-         WHERE r.tenant_id=$1 AND ($2::uuid IS NULL OR s.branch_id=$2)
+         WHERE r.tenant_id=$1 AND r.term IN (2,4)
+           AND ($2::uuid IS NULL OR s.branch_id=$2)
          ORDER BY r.updated_at DESC,r.year DESC,r.term DESC,s.id
       `, [staff.tenantId, scope?.branchId ?? staff.branchId ?? null]);
       res.status(200).json({ ok: true, data: rows.filter((row) => teacherCanAccessClass(scope, row.grade, row.className)) });

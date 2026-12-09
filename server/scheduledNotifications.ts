@@ -33,7 +33,10 @@ export async function processDueScheduledNotifications(tenantId?: string) {
   let failed = 0;
   for (const item of due.rows) {
     try {
-      const result = await sendExpoPush(item);
+      // Scheduled notifications no longer retain the original function
+      // arguments. Scope delivery using the recipient rows created with the
+      // notification instead of falling back to a branch-wide broadcast.
+      const result = await sendExpoPush({ ...item, notificationId: item.id });
       sent += result.sent;
       failed += result.failed;
       await query(
